@@ -144,6 +144,44 @@ for (const focal of ["me", "opponent"]) {
   assert.equal(reports.exportModel(completed, completed.stats, focal).aiCoach.mePrompt, reports.reportText(completed, completed.stats, focal, "ai"), "web and in-app prompt builders use the same complete data");
 }
 
+// Raw-point score columns mirror MatchExporter: Core's reconciled games score
+// (blank when the recorded points can't establish it) and a Me–Opp point
+// score, both kept in the recorder's frame in the opponent's export.
+{
+  const pt = (server, winner, serverPts, returnerPts, setIndex = 0, isTiebreak = false) =>
+    ({setIndex, server, winner, outcome: "uncategorized", gameScoreAtStart: {server: serverPts, returner: returnerPts, isTiebreak}});
+  const game = (server, winners) => {
+    let sv = 0, ret = 0;
+    return winners.map(winner => { const p = pt(server, winner, sv, ret); if (winner === server) sv++; else ret++; return p; });
+  };
+  const hold = server => game(server, [server, server, server, server]);
+  const cells = text => text.split("\n").filter(line => /^\| \d+ \|/.test(line)).map(line => line.split("|").slice(1, -1).map(cell => cell.trim()));
+  let stats = [];
+  for (let g = 0; g < 6; g++) stats = stats.concat(hold(g % 2 ? "opponent" : "me"));
+  stats = stats.concat(game("me", ["me", "me", "opponent", "opponent", "opponent", "opponent"]), game("opponent", ["opponent"]));
+  const broken = {...completed, format: "standard", matchType: "singles", sets: [{gamesMe: 3, gamesOpponent: 4}], stats, endTime: null, iWon: null, resumeEvents: [], pointsPlayed: stats.length};
+  for (const focal of ["me", "opponent"]) {
+    const text = reports.reportText(broken, stats, focal);
+    assert.match(text, /\| # \| Set \| Games in Set \(Me–Opp\) \| Point Score \(Me–Opp\) \| Server \| Winner \|/, "raw table names both score columns");
+    assert.ok(!text.includes("Game Score"), "the server-first Game Score column is gone");
+    const rows = cells(text);
+    assert.equal(rows.length, 31);
+    assert.deepEqual(rows.slice(24, 30).map(row => row[2]), Array(6).fill("3–3"), "every point of game 7 is played at 3–3");
+    assert.equal(rows[26][3], "30–0", "the recorder leads 30–0 on serve before being broken");
+    assert.equal(rows[5][3], "0–15", "an opponent-served point still reads Me–Opp");
+    assert.equal(rows[30][2], "3–4", `the first point after the break reads 3–4 in the recorder's frame (${focal})`);
+    if (focal === "opponent") assert.match(text, /including Games in Set and Point Score, which therefore list your opponent's score first\. Set-by-Set Scores above list yours first\./);
+  }
+  const resumedStats = hold("me").concat(game("opponent", ["me"]));
+  const resumed = {...broken, sets: [{gamesMe: 3, gamesOpponent: 2}], stats: resumedStats, pointsPlayed: resumedStats.length};
+  const resumedRows = cells(reports.reportText(resumed, resumedStats, "me"));
+  assert.deepEqual(resumedRows.map(row => row[2]), Array(5).fill(""), "a recording resumed at a game boundary leaves the games column blank rather than guessing 0–0");
+  const decider = [pt("opponent", "opponent", 3, 1, 2, true)];
+  const deciderRows = cells(reports.reportText({...broken, sets: [{gamesMe: 6, gamesOpponent: 4}, {gamesMe: 4, gamesOpponent: 6}, {isTieBreak: true, tieBreakPointsMe: 1, tieBreakPointsOpponent: 4}], stats: decider, pointsPlayed: 1}, decider, "me"));
+  assert.equal(deciderRows[0][2], "", "a deciding super-tiebreak has no games score");
+  assert.equal(deciderRows[0][3], "1–3 TB", "tiebreak points read Me–Opp and are marked");
+}
+
 const timelineMe = reports.scoreTimeline(completed, completed.stats, "me");
 assert.ok(Array.isArray(timelineMe), "score timeline should return the full point sequence");
 assert.equal(timelineMe.length, completed.stats.length, "full tracked history should preserve terminal points");

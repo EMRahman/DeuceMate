@@ -34,6 +34,28 @@
     if(a>=3&&b>=3)return a===b?"Deuce":a>b?"Ad Me":"Ad Opp";
     return (["0","15","30","40"][a]||"Ad")+"–"+(["0","15","30","40"][b]||"Ad");
   }
+  /* Mirrors Core's PointGamesScore.atStart, set by set: the recorder-oriented
+     games score before each point, keyed by point index. A set with no games
+     (tiebreak-only formats, a deciding super-tiebreak) or whose recorded points
+     don't add up to its stored score has no entries, so the cell stays blank. */
+  function gamesAtStart(r,pts) {
+    var engine=window.DeuceMateScoring,cfg=engine&&engine.cfgFor(r.format||"standard"),sets=r.sets||[],bySet={},out={};
+    if(!cfg||!cfg.playRegularSets)return out;
+    function completesGame(p,setIndex){
+      var g=p&&p.gameScoreAtStart;if(!g)return false;var sv=Number(g.server||0),ret=Number(g.returner||0);if(p.winner===p.server)sv++;else ret++;
+      if(g.isTiebreak)return !cfg.isEndless&&engine.isTiebreakComplete(sv,ret,engine.tiebreakTargetPoints(setIndex,sets,cfg),cfg);
+      return Math.max(sv,ret)>=4&&(!!cfg.noAdScoring||Math.abs(sv-ret)>=2);
+    }
+    pts.forEach(function(p,i){var k=Number(p.setIndex||0);(bySet[k]=bySet[k]||[]).push(i);});
+    Object.keys(bySet).forEach(function(key){
+      var setIndex=Number(key),idx=bySet[key],me=0,opp=0,found={};if(engine.isDecidingSuperTiebreak(cfg,setIndex))return;
+      idx.forEach(function(i,n){var g=pts[i].gameScoreAtStart;if(!g)return;if(n>0&&Number(g.server||0)===0&&Number(g.returner||0)===0){if(pts[idx[n-1]].winner==="me")me++;else opp++;}found[i]={me:me,opp:opp};});
+      var known=sets[setIndex]||{},km=Number(known.gamesMe||0),ko=Number(known.gamesOpponent||0);
+      if(me!==km||opp!==ko){var last=pts[idx[idx.length-1]];if(!completesGame(last,setIndex)||me+(last.winner==="me"?1:0)!==km||opp+(last.winner==="opponent"?1:0)!==ko)return;}
+      Object.keys(found).forEach(function(i){out[i]=found[i];});
+    });
+    return out;
+  }
   function afterGame(point,snapshot,focal) {
     var before=point.gameScoreAtStart;
     if(before&&before.isTiebreak){var game=Object.assign({},before);if(point.winner===point.server)game.server++;else game.returner++;return gameScore({server:point.server,gameScoreAtStart:game},focal);}
@@ -80,10 +102,10 @@
     }
     sections.push("## Set-by-Set Scores\n"+(r.sets||[]).map(function(set,i){return row("Set "+(i+1),c.setLabel(r,set,i,focal)+(r.setElapsed&&r.setElapsed[i]>0?"  ("+minutes(r.setElapsed[i])+")":""));}).join("\n"));
     if(kind!=="summary"&&pts.length) {
-      var opponent=focal==="opponent",raw=["## Raw Point Data",'Each row is one point in match order. "Steps/Pt" is steps taken during that point; "Total Steps" is the running match total.'];
-      if(opponent)raw.push('Note: "Me" = your opponent (the recorder), "Opp" = you. The HR and step columns are your opponent\'s (only available from the recording device).');
-      raw.push("","| # | Set | Game Score | Server | Winner | 2nd Srv | Break Pt | Outcome | Shot | "+(opponent?"Opponent HR":"My HR")+" | "+(opponent?"Opp Steps/Pt":"Steps/Pt")+" | "+(opponent?"Opp Total Steps":"Total Steps")+" |","|---|-----|------------|--------|--------|---------|----------|---------|------|---------|---------|---------|");
-      pts.forEach(function(p,i){var delta=loads[i];raw.push("| "+[i+1,(p.setIndex||0)+1,gameScore(p),p.server==="me"?"Me":"Opp",p.winner==="me"?"Me":"Opp",p.isSecondServe?"Yes":"No",p.isBreakPoint?"Yes":"No",OUT[p.outcome]?OUT[p.outcome][1]:"—",SHOT[p.endingShot]?SHOT[p.endingShot][0]:"—",p.heartRateBPM==null?"—":p.heartRateBPM+" bpm",delta==null?"—":delta,p.stepsCumulative==null?"—":Number(p.stepsCumulative).toLocaleString()].join(" | ")+" |");});sections.push(raw.join("\n"));
+      var opponent=focal==="opponent",games=gamesAtStart(r,pts),raw=["## Raw Point Data",'Each row is one point in match order. "Games in Set" is the games score in that set before the point; it is blank where the set has no games (a tiebreak-only format or a deciding super-tiebreak) or the recorded points can\'t establish it. "Point Score" is the score in the current game before the point (tiebreak points are marked TB). Both read Me–Opp, whoever is serving. "Steps/Pt" is steps taken during that point; "Total Steps" is the running match total.'];
+      if(opponent)raw.push('Note: "Me" = your opponent (the recorder), "Opp" = you, in every column of this table — including Games in Set and Point Score, which therefore list your opponent\'s score first. Set-by-Set Scores above list yours first. The HR and step columns are your opponent\'s (only available from the recording device).');
+      raw.push("","| # | Set | Games in Set (Me–Opp) | Point Score (Me–Opp) | Server | Winner | 2nd Srv | Break Pt | Outcome | Shot | "+(opponent?"Opponent HR":"My HR")+" | "+(opponent?"Opp Steps/Pt":"Steps/Pt")+" | "+(opponent?"Opp Total Steps":"Total Steps")+" |","|---|-----|-----------------------|----------------------|--------|--------|---------|----------|---------|------|---------|---------|---------|");
+      pts.forEach(function(p,i){var delta=loads[i],g=games[i];raw.push("| "+[i+1,(p.setIndex||0)+1,g?g.me+"–"+g.opp:"",gameScore(p,"me")+(p.gameScoreAtStart&&p.gameScoreAtStart.isTiebreak?" TB":""),p.server==="me"?"Me":"Opp",p.winner==="me"?"Me":"Opp",p.isSecondServe?"Yes":"No",p.isBreakPoint?"Yes":"No",OUT[p.outcome]?OUT[p.outcome][1]:"—",SHOT[p.endingShot]?SHOT[p.endingShot][0]:"—",p.heartRateBPM==null?"—":p.heartRateBPM+" bpm",delta==null?"—":delta,p.stepsCumulative==null?"—":Number(p.stepsCumulative).toLocaleString()].join(" | ")+" |");});sections.push(raw.join("\n"));
     }
     return sections.join("\n\n");
   }

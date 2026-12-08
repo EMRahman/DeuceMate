@@ -173,7 +173,7 @@ nonisolated struct MatchExporter {
         sections.append(setBySetScores(record: record, focal: focal))
 
         if includeRawPoints && hasStats {
-            sections.append(rawPointData(stats: allStats, focal: focal, resumeEvents: record.resumeEvents))
+            sections.append(rawPointData(record: record, focal: focal))
         }
 
         return sections
@@ -420,7 +420,8 @@ nonisolated struct MatchExporter {
 
     // MARK: - Raw point data table
 
-    private static func rawPointData(stats: [PointStat], focal: Player, resumeEvents: [MatchResumeEvent] = []) -> String {
+    private static func rawPointData(record: MatchRecord, focal: Player) -> String {
+        let stats = record.stats
         // HR and steps are always the recorder's. From the recorder's reading
         // they're "My …"; from the opponent's reading the recorder is their
         // opponent, so prefix "Opp …".
@@ -429,30 +430,42 @@ nonisolated struct MatchExporter {
         let totalStepLabel = focal == .opponent ? "Opp Total Steps" : "Total Steps"
 
         // Per-point movement load (steps during each point), keyed by point id.
-        let stepDeltas = MatchStatsSummary.perPointStepDeltas(stats, resumeEvents: resumeEvents)
+        let stepDeltas = MatchStatsSummary.perPointStepDeltas(stats, resumeEvents: record.resumeEvents)
+        // The games score before each point, reconciled the same way as the
+        // iPhone Points list and the HTML export. `games` is recorder-oriented
+        // whatever the focal side, so the table keeps one Me–Opp frame. A set
+        // whose recorded points can't establish its games has no entry.
+        let matchScores = PointMatchScore.atStart(of: stats, record: record)
 
         var lines = ["## Raw Point Data"]
         lines.append("Each row is one point in match order. " +
+                     "\"Games in Set\" is the games score in that set before the point; it is blank where the set has " +
+                     "no games (a tiebreak-only format or a deciding super-tiebreak) or the recorded points " +
+                     "can't establish it. \"Point Score\" is the score in the current game before the point " +
+                     "(tiebreak points are marked TB). Both read Me–Opp, whoever is serving. " +
                      "\"Steps/Pt\" is steps taken during that point; \"Total Steps\" is the running match total.")
         if focal == .opponent {
-            // The table is generated from the recorder's perspective, so
-            // "Me"/"Opp" in Server/Winner refer to the recorder (your
-            // opponent) and the focal player (you) respectively. The HR and
-            // step columns are also the recorder's — i.e. your opponent's —
-            // since they're only available from the recording device.
-            lines.append("Note: \"Me\" = your opponent (the recorder), \"Opp\" = you. " +
+            // The table stays in the recorder's frame, so "Me" is the
+            // recorder (your opponent) in every column, scores included —
+            // unlike Set-by-Set Scores above, which are reader-framed. The HR
+            // and step columns are the recorder's too: only the recording
+            // device has them.
+            lines.append("Note: \"Me\" = your opponent (the recorder), \"Opp\" = you, in every column of this " +
+                         "table — including Games in Set and Point Score, which therefore list your opponent's score " +
+                         "first. Set-by-Set Scores above list yours first. " +
                          "The HR and step columns are your opponent's (only available from the recording device).")
         }
         lines.append("")
 
         // Header
-        lines.append("| # | Set | Game Score | Server | Winner | 2nd Srv | Break Pt | Outcome | Shot | \(hrLabel) | \(stepLabel) | \(totalStepLabel) |")
-        lines.append("|---|-----|------------|--------|--------|---------|----------|---------|------|---------|---------|---------|")
+        lines.append("| # | Set | Games in Set (Me–Opp) | Point Score (Me–Opp) | Server | Winner | 2nd Srv | Break Pt | Outcome | Shot | \(hrLabel) | \(stepLabel) | \(totalStepLabel) |")
+        lines.append("|---|-----|-----------------------|----------------------|--------|--------|---------|----------|---------|------|---------|---------|---------|")
 
         for (i, pt) in stats.enumerated() {
             let num = "\(i + 1)"
             let setNum = "\(pt.setIndex + 1)"
-            let gameScore = gameScoreLabel(pt)
+            let games = matchScores[pt.id]?.games.map { "\($0.me)–\($0.opponent)" } ?? ""
+            let pointScore = pointScoreLabel(pt)
             let server = playerLabel(pt.server)
             let winner = playerLabel(pt.winner)
             let secondSrv = pt.isSecondServe ? "Yes" : "No"
@@ -463,7 +476,7 @@ nonisolated struct MatchExporter {
             let perPointSteps = stepDeltas[pt.id].map { "\($0)" } ?? "—"
             let totalSteps = pt.stepsCumulative.map { $0.formatted() } ?? "—"
 
-            lines.append("| \(num) | \(setNum) | \(gameScore) | \(server) | \(winner) | \(secondSrv) | \(bp) | \(outcome) | \(shot) | \(hr) | \(perPointSteps) | \(totalSteps) |")
+            lines.append("| \(num) | \(setNum) | \(games) | \(pointScore) | \(server) | \(winner) | \(secondSrv) | \(bp) | \(outcome) | \(shot) | \(hr) | \(perPointSteps) | \(totalSteps) |")
         }
 
         return lines.joined(separator: "\n")
@@ -650,27 +663,13 @@ nonisolated struct MatchExporter {
         }
     }
 
-    /// Tennis score notation for a game snapshot: "0-15", "30-30", "Ad-40", "7-5 TB", etc.
-    private static func gameScoreLabel(_ pt: PointStat) -> String {
+    /// The pre-point game score in the recorder's Me–Opp frame ("30–0",
+    /// "Deuce", "Ad Opp"), the same wording as the iPhone Points list.
+    /// Tiebreak points keep a "TB" marker so a deciding super-tiebreak, which
+    /// has no games column, still reads as one.
+    private static func pointScoreLabel(_ pt: PointStat) -> String {
         guard let g = pt.gameScoreAtStart else { return "—" }
-        if g.isTiebreak {
-            // In a tiebreak, server/returner map directly to points
-            // We want to show score from "my" perspective: need to know if focal=me is server
-            return "\(g.server)-\(g.returner) TB"
-        }
-        let serverScore = tennisPoints(g.server, g.returner)
-        let returnerScore = tennisPoints(g.returner, g.server)
-        // Show as server–returner so the Server column gives context
-        return "\(serverScore)-\(returnerScore)"
-    }
-
-    private static func tennisPoints(_ mine: Int, _ theirs: Int) -> String {
-        switch mine {
-        case 0: return "0"
-        case 1: return "15"
-        case 2: return "30"
-        case 3: return theirs >= 3 ? (mine > theirs ? "Ad" : "40") : "40"
-        default: return mine > theirs ? "Ad" : "40"
-        }
+        let label = GameScoreLabel.string(for: g, server: pt.server)
+        return g.isTiebreak ? "\(label) TB" : label
     }
 }
