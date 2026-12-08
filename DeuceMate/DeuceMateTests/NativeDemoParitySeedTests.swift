@@ -21,8 +21,10 @@ final class NativeDemoParitySeedTests: XCTestCase {
             for focal in [Player.me, .opponent] {
                 let prompt = focal == .me ? me : opponent
                 let pointRows = prompt.split(separator: "\n").filter { line in
+                    // 13 raw-table columns; a blank Games in Set cell is
+                    // still a run of spaces, so it isn't dropped here.
                     let cells = line.split(separator: "|")
-                    return cells.count == 12 && Int(cells[0].trimmingCharacters(in: .whitespaces)) != nil
+                    return cells.count == 13 && Int(cells[0].trimmingCharacters(in: .whitespaces)) != nil
                 }
                 XCTAssertEqual(pointRows.count, record.stats.count)
                 let name = record.id.uuidString + "." + focal.rawValue

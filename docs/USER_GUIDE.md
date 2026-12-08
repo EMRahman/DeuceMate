@@ -546,7 +546,7 @@ The AI coaching prompt export is a self-contained document structured for immedi
   4. One Practice Drill — a single targeted drill for the biggest weakness, doable on a public court without a coach
 - The full **match overview** (date, format, result, score, duration, steps, calories, distance)
 - All **computed statistics sections** (serve, return, break points, error analysis, pressure points, rally depth, score states, HR zones if available)
-- The raw **point-by-point table** (when outcome tracking was on) so the AI can spot patterns — error clusters in specific games, performance at key scores, serve/return trends — that summary stats alone miss
+- The raw **point-by-point table** (when outcome tracking was on) so the AI can spot patterns — error clusters in specific games, performance at key scores, serve/return trends — that summary stats alone miss. Each row gives the games score in the set and the point score before that point, both read Me–Opp, so the AI doesn't have to count games itself. The games score is left blank where a set has no games (a tiebreak-only format or a deciding super-tiebreak) or where the recorded points don't cover the whole set
 
 The tone instruction in the prompt ("Direct and specific. Use the numbers. Skip any section where the data shows '—' or is missing.") prevents the AI from generating generic advice disconnected from your actual match data.
 

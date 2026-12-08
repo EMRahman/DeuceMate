@@ -563,7 +563,7 @@
       applyDoublesSetup: applyDoublesSetup, resolveDoublesTeamServer: resolveDoublesTeamServer,
       leaderWhenStopped: leaderWhenStopped, nextSetRequiresEndsSwitch: nextSetRequiresEndsSwitch,
       receiverChoosesServiceSide: receiverChoosesServiceSide, isDeuceSide: isDeuceSide,
-      cfgFor: cfgFor, setsWon: setsWon, FORMAT_LABELS: FORMAT_LABELS, clone: clone, changeoverReasonText: changeoverReasonText,
+      cfgFor: cfgFor, tiebreakTargetPoints: tiebreakTargetPoints, isTiebreakComplete: isTiebreakComplete, setsWon: setsWon, FORMAT_LABELS: FORMAT_LABELS, clone: clone, changeoverReasonText: changeoverReasonText,
       DOUBLES_TEAM: DOUBLES_TEAM, DOUBLES_DISPLAY_NAME: DOUBLES_DISPLAY_NAME
     };
   }
