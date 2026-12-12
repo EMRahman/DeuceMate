@@ -203,6 +203,27 @@ async function checkMobileQr(browser, url) {
       assert.ok(await toggle.evaluate(node => document.activeElement === node), `${file}: focus returns to menu toggle after closing QR modal`);
     }
 
+    // Live match on try.html: QR modal must isolate keyboard shortcuts (score/undo/stats).
+    await page.goto(new URL("try.html?fast4&scene=start", url).href, { waitUntil: "networkidle" });
+    const matchSnapshot = () => page.evaluate(() => {
+      const s = window.DeuceMateShell.api.stateRef();
+      const statsEl = document.querySelector("#watch-demo [data-stats]");
+      return [s.currentPointsMe, s.currentPointsOpponent, s.sets[0].gamesMe, s.sets[0].gamesOpponent, statsEl ? statsEl.hidden : true];
+    });
+    await page.keyboard.press("ArrowUp");
+    const beforeModal = await matchSnapshot();
+    assert.equal(beforeModal[0], 1, "try.html: baseline point scored so undo/score shortcuts are active");
+    await page.getByRole("button", { name: "Toggle menu" }).tap();
+    await page.locator("[data-qr-open]").tap();
+    const liveQr = page.getByRole("dialog", { name: "Share DeuceMate" });
+    await liveQr.waitFor({ state: "visible" });
+    for (const key of ["ArrowUp", "ArrowDown", "Backspace", "u", "s", "2"]) {
+      await page.keyboard.press(key);
+    }
+    assert.deepEqual(await matchSnapshot(), beforeModal, "try.html: keyboard shortcuts do not change live match behind QR modal");
+    await page.keyboard.press("Escape");
+    await liveQr.waitFor({ state: "hidden" });
+
     // Landscape phone viewport: QR modal still fits without clipping horizontally.
     await page.setViewportSize({ width: 667, height: 375 });
     await page.goto(url, { waitUntil: "networkidle" });

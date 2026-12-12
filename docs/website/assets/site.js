@@ -55,6 +55,11 @@
     var qrImg = null;
     var copyTimer = null;
     var returnFocusEl = null;
+    var modalActive = false;
+
+    function isQrModalOpen() {
+      return !!(overlay && (overlay.open || overlay.hasAttribute("open")));
+    }
 
     function fallbackCopy(text) {
       try {
@@ -93,39 +98,58 @@
       if (fallbackCopy(SITE_URL)) flashCopied();
     }
 
-    function onModalKeydown(event) {
-      if (!overlay || overlay.hidden) return;
+    function trapFocus(event) {
+      var focusables = [closeBtn, copyBtn, doneBtn];
+      var idx = focusables.indexOf(document.activeElement);
+      if (event.shiftKey) {
+        if (idx <= 0) {
+          event.preventDefault();
+          focusables[focusables.length - 1].focus();
+        }
+      } else if (idx === -1 || idx >= focusables.length - 1) {
+        event.preventDefault();
+        focusables[0].focus();
+      }
+    }
+
+    function onDocumentKeydown(event) {
+      if (!isQrModalOpen()) return;
+      if (overlay.contains(event.target)) return;
+      event.stopPropagation();
+      event.stopImmediatePropagation();
       if (event.key === "Escape") {
         event.preventDefault();
         closeQrModal();
-        return;
+      } else if (event.key === "Tab") {
+        event.preventDefault();
+        closeBtn.focus();
+      } else {
+        event.preventDefault();
       }
-      if (event.key === "Tab") {
-        var focusables = [closeBtn, copyBtn, doneBtn];
-        var idx = focusables.indexOf(document.activeElement);
-        if (event.shiftKey) {
-          if (idx <= 0) {
-            event.preventDefault();
-            focusables[focusables.length - 1].focus();
-          }
-        } else if (idx === -1 || idx >= focusables.length - 1) {
-          event.preventDefault();
-          focusables[0].focus();
-        }
+    }
+
+    function finishCloseQrModal() {
+      if (!modalActive) return;
+      modalActive = false;
+      document.body.classList.remove("qr-open");
+      document.removeEventListener("keydown", onDocumentKeydown, true);
+      clearTimeout(copyTimer);
+      if (copyBtn) copyBtn.textContent = "Copy link";
+      var target = returnFocusEl;
+      returnFocusEl = null;
+      if (target && typeof target.focus === "function") {
+        target.focus();
       }
     }
 
     function closeQrModal() {
-      if (!overlay || overlay.hidden) return;
-      overlay.hidden = true;
-      document.body.classList.remove("qr-open");
-      document.removeEventListener("keydown", onModalKeydown);
-      clearTimeout(copyTimer);
-      if (copyBtn) copyBtn.textContent = "Copy link";
-      if (returnFocusEl && typeof returnFocusEl.focus === "function") {
-        returnFocusEl.focus();
+      if (!isQrModalOpen() && !modalActive) return;
+      if (typeof overlay.close === "function" && overlay.open) {
+        overlay.close();
+      } else {
+        overlay.removeAttribute("open");
       }
-      returnFocusEl = null;
+      finishCloseQrModal();
     }
 
     function ensureQrModal(imgSrc) {
@@ -133,13 +157,10 @@
         if (imgSrc && qrImg.getAttribute("src") !== imgSrc) qrImg.setAttribute("src", imgSrc);
         return;
       }
-      overlay = document.createElement("div");
+      overlay = document.createElement("dialog");
       overlay.className = "qr-overlay";
-      overlay.setAttribute("role", "dialog");
-      overlay.setAttribute("aria-modal", "true");
       overlay.setAttribute("aria-labelledby", "qr-modal-title");
       overlay.setAttribute("aria-describedby", "qr-modal-sub");
-      overlay.hidden = true;
 
       var card = document.createElement("div");
       card.className = "qr-card";
@@ -206,6 +227,24 @@
       overlay.addEventListener("click", function (event) {
         if (event.target === overlay) closeQrModal();
       });
+      overlay.addEventListener("keydown", function (event) {
+        if (!isQrModalOpen()) return;
+        // Keep keys inside the dialog from triggering page-level demo shortcuts.
+        event.stopPropagation();
+        if (event.key === "Escape") {
+          event.preventDefault();
+          closeQrModal();
+          return;
+        }
+        if (event.key === "Tab") {
+          trapFocus(event);
+        }
+      });
+      overlay.addEventListener("cancel", function (event) {
+        event.preventDefault();
+        closeQrModal();
+      });
+      overlay.addEventListener("close", finishCloseQrModal);
 
       document.body.appendChild(overlay);
     }
@@ -215,9 +254,18 @@
       returnFocusEl = fromNavMenu ? toggle : trigger;
       closeMenu();
       ensureQrModal(trigger.getAttribute("href"));
-      overlay.hidden = false;
+      if (!isQrModalOpen()) {
+        if (typeof overlay.showModal === "function") {
+          overlay.classList.remove("qr-fallback");
+          overlay.showModal();
+        } else {
+          overlay.classList.add("qr-fallback");
+          overlay.setAttribute("open", "");
+        }
+      }
+      modalActive = true;
       document.body.classList.add("qr-open");
-      document.addEventListener("keydown", onModalKeydown);
+      document.addEventListener("keydown", onDocumentKeydown, true);
       closeBtn.focus();
     }
 
