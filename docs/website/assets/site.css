@@ -456,7 +456,7 @@ dialog.qr-overlay {
   overflow-y: auto;
 }
 dialog.qr-overlay[open] {
-  display: flex; align-items: center; justify-content: center;
+  display: flex;
 }
 dialog.qr-overlay:not([open]) { display: none; }
 dialog.qr-overlay::backdrop {
@@ -468,7 +468,7 @@ dialog.qr-overlay.qr-fallback {
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
 }
 .qr-card {
-  position: relative; width: 100%; max-width: 340px;
+  position: relative; width: 100%; max-width: 340px; margin: auto;
   background: #101614; border: 1px solid rgba(255,255,255,.14);
   border-radius: 24px; padding: 24px 22px 20px;
   text-align: center;

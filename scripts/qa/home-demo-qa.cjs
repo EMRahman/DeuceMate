@@ -221,6 +221,30 @@ async function checkMobileQr(browser, url) {
       await page.keyboard.press(key);
     }
     assert.deepEqual(await matchSnapshot(), beforeModal, "try.html: keyboard shortcuts do not change live match behind QR modal");
+
+    // Clipboard fallback inside native modal dialog must select and copy without inert failure.
+    await page.evaluate(() => {
+      window.__qrCopied = { text: "", insideDialog: false };
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: () => Promise.reject(new Error("denied")) },
+      });
+      document.execCommand = cmd => {
+        if (cmd !== "copy") return false;
+        const active = document.activeElement;
+        window.__qrCopied = {
+          text: active && active.tagName === "TEXTAREA" ? active.value.slice(active.selectionStart, active.selectionEnd) : "",
+          insideDialog: !!(active && active.closest("dialog.qr-overlay")),
+        };
+        return window.__qrCopied.text.length > 0 && window.__qrCopied.insideDialog;
+      };
+    });
+    await liveQr.getByRole("button", { name: "Copy link" }).tap();
+    await liveQr.getByRole("button", { name: "Copied!" }).waitFor({ state: "visible", timeout: 2000 });
+    const fallbackResult = await page.evaluate(() => window.__qrCopied);
+    assert.deepEqual(fallbackResult, { text: "https://emrahman.github.io/DeuceMate/", insideDialog: true }, "clipboard fallback mounts textarea inside active QR dialog and selects URL");
+    assert.ok(await liveQr.getByRole("button", { name: "Copied!" }).evaluate(node => document.activeElement === node), "focus stays on Copy link button after fallback copy");
+
     await page.keyboard.press("Escape");
     await liveQr.waitFor({ state: "hidden" });
 

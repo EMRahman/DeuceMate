@@ -62,25 +62,30 @@
     }
 
     function fallbackCopy(text) {
+      var ta = null;
       try {
-        var ta = document.createElement("textarea");
+        var host = (overlay && isQrModalOpen()) ? overlay : document.body;
+        ta = document.createElement("textarea");
         ta.value = text;
         ta.setAttribute("readonly", "");
         ta.style.position = "fixed";
         ta.style.top = "-1000px";
         ta.style.opacity = "0";
-        document.body.appendChild(ta);
+        host.appendChild(ta);
+        ta.focus({ preventScroll: true });
         ta.select();
-        var ok = typeof document.execCommand === "function" && document.execCommand("copy");
-        ta.remove();
-        return ok;
+        ta.setSelectionRange(0, text.length);
+        return typeof document.execCommand === "function" && document.execCommand("copy");
       } catch (e) {
         return false;
+      } finally {
+        if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
+        if (copyBtn && isQrModalOpen()) copyBtn.focus({ preventScroll: true });
       }
     }
 
     function flashCopied() {
-      if (!copyBtn) return;
+      if (!copyBtn || !isQrModalOpen()) return;
       clearTimeout(copyTimer);
       copyBtn.textContent = "Copied!";
       copyTimer = setTimeout(function () {
@@ -91,7 +96,7 @@
     function copySiteUrl() {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
         navigator.clipboard.writeText(SITE_URL).then(flashCopied, function () {
-          if (fallbackCopy(SITE_URL)) flashCopied();
+          if (isQrModalOpen() && fallbackCopy(SITE_URL)) flashCopied();
         });
         return;
       }
