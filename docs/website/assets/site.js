@@ -1,13 +1,21 @@
 /* DeuceMate marketing site — tiny vanilla JS, no dependencies.
    1) sticky-nav shadow on scroll
    2) mobile nav toggle
-   3) reveal-on-scroll via IntersectionObserver
+   3) mobile share-QR modal (degrades to opening assets/deucemate-qr.svg directly)
+   4) reveal-on-scroll via IntersectionObserver
    Degrades gracefully: with JS off, nav links stay visible and all
    .reveal content is shown (see the <noscript> rule in the <head>). */
 (function () {
   "use strict";
 
   var nav = document.querySelector(".nav");
+  var toggle = document.querySelector(".nav-toggle");
+
+  function closeMenu() {
+    if (!nav || !toggle) return;
+    nav.classList.remove("open");
+    toggle.setAttribute("aria-expanded", "false");
+  }
 
   /* 1) Add a frosted background to the nav once the page scrolls. */
   function onScroll() {
@@ -19,7 +27,6 @@
   }
 
   /* 2) Mobile menu toggle. */
-  var toggle = document.querySelector(".nav-toggle");
   if (toggle && nav) {
     toggle.addEventListener("click", function () {
       var open = nav.classList.toggle("open");
@@ -27,30 +34,226 @@
     });
     // Close the menu after tapping a link.
     nav.querySelectorAll(".nav-links a").forEach(function (a) {
-      a.addEventListener("click", function () {
-        nav.classList.remove("open");
-        toggle.setAttribute("aria-expanded", "false");
+      a.addEventListener("click", closeMenu);
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && nav.classList.contains("open")) {
+        closeMenu();
+        toggle.focus();
+      }
+    });
+  }
+
+  /* 3) Mobile share-QR modal. */
+  var SITE_URL = "https://emrahman.github.io/DeuceMate/";
+  var qrTriggers = document.querySelectorAll("[data-qr-open]");
+  if (qrTriggers.length) {
+    var overlay = null;
+    var closeBtn = null;
+    var copyBtn = null;
+    var doneBtn = null;
+    var qrImg = null;
+    var copyTimer = null;
+    var returnFocusEl = null;
+
+    function fallbackCopy(text) {
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.top = "-1000px";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = typeof document.execCommand === "function" && document.execCommand("copy");
+        ta.remove();
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function flashCopied() {
+      if (!copyBtn) return;
+      clearTimeout(copyTimer);
+      copyBtn.textContent = "Copied!";
+      copyTimer = setTimeout(function () {
+        if (copyBtn) copyBtn.textContent = "Copy link";
+      }, 2000);
+    }
+
+    function copySiteUrl() {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(SITE_URL).then(flashCopied, function () {
+          if (fallbackCopy(SITE_URL)) flashCopied();
+        });
+        return;
+      }
+      if (fallbackCopy(SITE_URL)) flashCopied();
+    }
+
+    function onModalKeydown(event) {
+      if (!overlay || overlay.hidden) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeQrModal();
+        return;
+      }
+      if (event.key === "Tab") {
+        var focusables = [closeBtn, copyBtn, doneBtn];
+        var idx = focusables.indexOf(document.activeElement);
+        if (event.shiftKey) {
+          if (idx <= 0) {
+            event.preventDefault();
+            focusables[focusables.length - 1].focus();
+          }
+        } else if (idx === -1 || idx >= focusables.length - 1) {
+          event.preventDefault();
+          focusables[0].focus();
+        }
+      }
+    }
+
+    function closeQrModal() {
+      if (!overlay || overlay.hidden) return;
+      overlay.hidden = true;
+      document.body.classList.remove("qr-open");
+      document.removeEventListener("keydown", onModalKeydown);
+      clearTimeout(copyTimer);
+      if (copyBtn) copyBtn.textContent = "Copy link";
+      if (returnFocusEl && typeof returnFocusEl.focus === "function") {
+        returnFocusEl.focus();
+      }
+      returnFocusEl = null;
+    }
+
+    function ensureQrModal(imgSrc) {
+      if (overlay) {
+        if (imgSrc && qrImg.getAttribute("src") !== imgSrc) qrImg.setAttribute("src", imgSrc);
+        return;
+      }
+      overlay = document.createElement("div");
+      overlay.className = "qr-overlay";
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.setAttribute("aria-labelledby", "qr-modal-title");
+      overlay.setAttribute("aria-describedby", "qr-modal-sub");
+      overlay.hidden = true;
+
+      var card = document.createElement("div");
+      card.className = "qr-card";
+
+      closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.className = "qr-close";
+      closeBtn.setAttribute("aria-label", "Close QR code");
+      closeBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
+      closeBtn.addEventListener("click", closeQrModal);
+
+      var title = document.createElement("h2");
+      title.className = "qr-title";
+      title.id = "qr-modal-title";
+      title.textContent = "Share DeuceMate";
+
+      var sub = document.createElement("p");
+      sub.className = "qr-sub";
+      sub.id = "qr-modal-sub";
+      sub.textContent = "Scan to open the website.";
+
+      var frame = document.createElement("div");
+      frame.className = "qr-frame";
+
+      qrImg = document.createElement("img");
+      qrImg.className = "qr-img";
+      qrImg.src = imgSrc || "assets/deucemate-qr.svg";
+      qrImg.alt = "QR code for " + SITE_URL;
+      qrImg.width = 248;
+      qrImg.height = 248;
+      frame.appendChild(qrImg);
+
+      var urlText = document.createElement("p");
+      urlText.className = "qr-url";
+      urlText.textContent = "emrahman.github.io/DeuceMate";
+
+      var actions = document.createElement("div");
+      actions.className = "qr-actions";
+
+      copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "btn btn-ghost";
+      copyBtn.setAttribute("aria-live", "polite");
+      copyBtn.textContent = "Copy link";
+      copyBtn.addEventListener("click", copySiteUrl);
+
+      doneBtn = document.createElement("button");
+      doneBtn.type = "button";
+      doneBtn.className = "btn btn-primary";
+      doneBtn.textContent = "Done";
+      doneBtn.addEventListener("click", closeQrModal);
+
+      actions.appendChild(copyBtn);
+      actions.appendChild(doneBtn);
+
+      card.appendChild(closeBtn);
+      card.appendChild(title);
+      card.appendChild(sub);
+      card.appendChild(frame);
+      card.appendChild(urlText);
+      card.appendChild(actions);
+      overlay.appendChild(card);
+
+      overlay.addEventListener("click", function (event) {
+        if (event.target === overlay) closeQrModal();
+      });
+
+      document.body.appendChild(overlay);
+    }
+
+    function openQrModal(trigger) {
+      var fromNavMenu = !!(nav && nav.contains(trigger) && toggle);
+      returnFocusEl = fromNavMenu ? toggle : trigger;
+      closeMenu();
+      ensureQrModal(trigger.getAttribute("href"));
+      overlay.hidden = false;
+      document.body.classList.add("qr-open");
+      document.addEventListener("keydown", onModalKeydown);
+      closeBtn.focus();
+    }
+
+    qrTriggers.forEach(function (trigger) {
+      trigger.setAttribute("role", "button");
+      trigger.setAttribute("aria-haspopup", "dialog");
+      trigger.addEventListener("click", function (event) {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        openQrModal(trigger);
+      });
+      trigger.addEventListener("keydown", function (event) {
+        if (event.key === " ") {
+          event.preventDefault();
+          openQrModal(trigger);
+        }
       });
     });
   }
 
-  /* 3) Reveal elements as they enter the viewport. */
+  /* 4) Reveal elements as they enter the viewport. */
   var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var items = document.querySelectorAll(".reveal");
 
   if (reduced || !("IntersectionObserver" in window)) {
     items.forEach(function (el) { el.classList.add("in"); });
-    return;
+  } else {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("in");
+          io.unobserve(entry.target);
+        }
+      });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.12 });
+
+    items.forEach(function (el) { io.observe(el); });
   }
-
-  var io = new IntersectionObserver(function (entries) {
-    entries.forEach(function (entry) {
-      if (entry.isIntersecting) {
-        entry.target.classList.add("in");
-        io.unobserve(entry.target);
-      }
-    });
-  }, { rootMargin: "0px 0px -8% 0px", threshold: 0.12 });
-
-  items.forEach(function (el) { io.observe(el); });
 })();

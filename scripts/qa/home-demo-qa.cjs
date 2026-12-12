@@ -15,7 +15,7 @@ const path = require("node:path");
 const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const browserType = playwright[process.env.PLAYWRIGHT_BROWSER || "chromium"];
 const ROOT = path.resolve(__dirname, "../../docs/website");
-const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".jpg": "image/jpeg" };
+const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml" };
 const DEMO_ASSET = /assets\/(watch-demo|watch-app|phone-demo)/;
 
 function serve() {
@@ -161,6 +161,63 @@ async function checkClubFormats(browser, url) {
   } finally { await context.close(); }
 }
 
+async function checkMobileQr(browser, url) {
+  const { context, page, errors } = await start(browser, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  try {
+    for (const file of ["index.html", "try.html", "setup.html", "support.html"]) {
+      await page.goto(new URL(file, url).href, { waitUntil: "networkidle" });
+      const toggle = page.getByRole("button", { name: "Toggle menu" });
+      const trigger = page.locator("[data-qr-open]");
+      assert.equal(await trigger.isVisible(), false, `${file}: QR link stays inside closed mobile menu`);
+
+      await toggle.tap();
+      assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+      assert.ok(await trigger.isVisible(), `${file}: Show QR code is visible when mobile menu opens`);
+
+      await trigger.tap();
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false", `${file}: mobile menu closes when QR modal opens`);
+      const dialog = page.getByRole("dialog", { name: "Share DeuceMate" });
+      await dialog.waitFor({ state: "visible" });
+      const img = dialog.locator("img.qr-img");
+      const naturalWidth = await img.evaluate(node => new Promise((resolve, reject) => {
+        if (node.complete) { resolve(node.naturalWidth); return; }
+        node.addEventListener("load", () => resolve(node.naturalWidth), { once: true });
+        node.addEventListener("error", () => reject(new Error("QR image failed to load")), { once: true });
+      }));
+      assert.ok(naturalWidth > 0, `${file}: QR SVG renders cleanly`);
+      const fits = await dialog.locator(".qr-card").evaluate(card => {
+        const rect = card.getBoundingClientRect();
+        return rect.left >= 0 && rect.top >= 0 && rect.right <= window.innerWidth && rect.bottom <= window.innerHeight;
+      });
+      assert.ok(fits, `${file}: QR modal fits within mobile viewport`);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${file}: no horizontal scroll with QR modal open`);
+
+      if (file === "index.html") {
+        await page.keyboard.press("Escape");
+      } else if (file === "try.html") {
+        await dialog.getByRole("button", { name: "Close QR code" }).tap();
+      } else {
+        await dialog.getByRole("button", { name: "Done" }).tap();
+      }
+      await dialog.waitFor({ state: "hidden" });
+      assert.ok(await toggle.evaluate(node => document.activeElement === node), `${file}: focus returns to menu toggle after closing QR modal`);
+    }
+
+    // Landscape phone viewport: QR modal still fits without clipping horizontally.
+    await page.setViewportSize({ width: 667, height: 375 });
+    await page.goto(url, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Toggle menu" }).tap();
+    await page.locator("[data-qr-open]").tap();
+    const dialog = page.getByRole("dialog", { name: "Share DeuceMate" });
+    await dialog.waitFor({ state: "visible" });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "landscape phone has no horizontal scroll with QR modal");
+    // Backdrop click dismisses.
+    await page.mouse.click(5, 5);
+    await dialog.waitFor({ state: "hidden" });
+    assert.deepEqual(errors, [], "no page errors during mobile QR checks");
+  } finally { await context.close(); }
+}
+
 async function run() {
   const server = await serve();
   const url = `http://127.0.0.1:${server.address().port}/index.html`;
@@ -172,6 +229,7 @@ async function run() {
       assert.equal(demoRequests.length, 0, "the demo must not download until asked for");
       assert.equal(await page.locator(".hero-actions a[href='#try']").count(), 1, "hero button goes to the Try section");
       assert.equal(await page.locator("#nav-links a[href='#try']").count(), 1, "nav goes to the Try section");
+      assert.equal(await page.locator("[data-qr-open]").isVisible(), false, "desktop nav keeps the mobile QR item hidden");
       assert.deepEqual(await page.locator("[data-home-try]").evaluateAll(links => links.map(l => l.getAttribute("href"))), ["try.html", "try.html"], "without JS the links open try.html");
 
       // A lazy image can settle at a slightly different height once it arrives,
@@ -248,8 +306,9 @@ async function run() {
       assert.deepEqual(errors, [], "no page errors");
       await context.close();
     }
+    await checkMobileQr(browser, url);
     await checkClubFormats(browser, url);
-    console.log("home and club-format demo QA passed");
+    console.log("home, mobile QR and club-format demo QA passed");
   } finally {
     await browser.close();
     server.close();
