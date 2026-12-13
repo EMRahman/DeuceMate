@@ -2,37 +2,57 @@
 import SwiftUI
 import DeuceMateCore
 
-/// Categorization sheet shown after every scored point when stats tracking is
-/// enabled. The sheet has up to two steps:
-///   1. Outcome — DF / UFE / Forced / Winner. Identical to the classic flow.
-///   2. Ending shot — Ace/Return/Serve · S+1 · Rally. Only shown when
-///      "Detailed shot tracking" is on AND the outcome isn't a Double Fault
-///      (DFs auto-lock the ending shot to `.serve`).
-///
-/// The sheet cannot be dismissed by the Digital Crown. The "Undo point"
-/// button rolls back the entire score change AND drops any pending stat;
-/// it appears on both steps because the underlying drag-to-undo gesture is
-/// unreachable while the modal is up.
-///
-/// Tapping a button does not commit instantly: the chosen button shows a
-/// checkmark and the others dim for `commitDelay`, then the selection is
-/// applied. This gives a beat of visual confirmation so a mis-tap is noticed
-/// (and undone) rather than silently committed.
+/// Tracks the outcome, optional ending shot and, in doubles, the player.
 struct PointCategorySheet: View {
     @EnvironmentObject var viewModel: ScoreViewModel
     let pending: PendingPointInfo
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        PointCategoryControls(pending: pending, outcome: viewModel.pendingOutcome,
-                              detailedTracking: viewModel.detailedShotTrackingEnabled,
-                              selectOutcome: { outcome in
-                                  viewModel.selectOutcome(outcome)
-                                  if viewModel.pendingStatPoint == nil { dismiss() }
-                              },
-                              selectShot: { shot in viewModel.commitEndingShot(shot); dismiss() },
-                              cancelOutcome: { viewModel.cancelOutcomeSelection() },
-                              undo: { viewModel.undo(); dismiss() })
+        if viewModel.pendingAttribution != nil, let outcome = viewModel.pendingOutcome {
+            VStack(spacing: 4) {
+                Text(outcome.attributionQuestion)
+                    .font(.footnote.weight(.semibold))
+                HStack(spacing: 4) {
+                    ForEach(pending.attributionChoices(for: outcome), id: \.self) { player in
+                        Button(player.playerLabel) { finishAttribution(player) }
+                            .buttonStyle(.borderedProminent)
+                            .font(.caption2)
+                    }
+                }
+                HStack(spacing: 4) {
+                    Button("Back") { viewModel.cancelOutcomeSelection() }
+                    Button("Skip") { finishAttribution(nil) }
+                        .accessibilityLabel("Skip player")
+                }
+                .buttonStyle(.bordered)
+                .font(.caption2)
+                UndoPointButton { viewModel.undo(); dismiss() }
+            }
+            .padding(.horizontal, 4)
+        } else {
+            PointCategoryControls(pending: pending, outcome: viewModel.pendingOutcome,
+                                  detailedTracking: viewModel.detailedShotTrackingEnabled,
+                                  selectOutcome: { outcome in
+                                      viewModel.selectOutcome(outcome)
+                                      dismissIfCommitted()
+                                  },
+                                  selectShot: { shot in
+                                      viewModel.commitEndingShot(shot)
+                                      dismissIfCommitted()
+                                  },
+                                  cancelOutcome: { viewModel.cancelOutcomeSelection() },
+                                  undo: { viewModel.undo(); dismiss() })
+        }
+    }
+
+    private func finishAttribution(_ player: DoublesServer?) {
+        viewModel.commitAttribution(player)
+        dismissIfCommitted()
+    }
+
+    private func dismissIfCommitted() {
+        if viewModel.pendingStatPoint == nil { dismiss() }
     }
 }
 
@@ -96,7 +116,8 @@ private struct OutcomeStep: View {
 
     private var bannerLabel: String {
         let result = iWon ? "Won" : "Lost"
-        let server = iServed ? "Your serve" : "Their serve"
+        let server = pending.doublesServer.map { "\($0.playerLabel) serving" }
+            ?? (iServed ? "Your serve" : "Their serve")
         return "\(result) — \(server)"
     }
 

@@ -113,6 +113,7 @@ public enum MatchSyncKey {
     /// Raw value of `EndingShot` accompanying a `statActionCommitEndingShot`.
     public static let statActionEndingShot = "statActionEndingShot"
     public static let statActionSelectOutcome = "selectOutcome"
+    public static let statActionCommitAttribution = "commitAttribution"
     public static let statActionCommitEndingShot = "commitEndingShot"
     public static let statActionCancelOutcomeSelection = "cancelOutcomeSelection"
     /// Rolls the whole point back from the categorization sheet. Routed through

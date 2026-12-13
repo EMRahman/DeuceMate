@@ -23,7 +23,7 @@ scope:
     - "docs/architecture/file-inventory.md (register new Core files)"
   out_of_scope:
     - "Watch app (DeuceMate Watch App) — this is an iOS-archive + export display feature"
-    - "Per-point DoublesServer (S1/S2) attribution — PointStat stores only server: Player (the team). Reconstructing the individual doubles server from doublesServiceOrder is a separate change."
+    - "Historical server reconstruction remains out of scope. New doubles outcomes save the attributed player, using the pre-point server for double faults and aces. The score timeline still uses the server team."
 open_questions:
   - id: graph-highlight-layout
     question: "Replace cumulative Me/Opp points-won totals in the graph highlight strip, or add the new score line alongside them"

@@ -480,3 +480,39 @@ public struct MatchStatsSummary: Sendable {
         return "\(p)% (\(num)/\(den))"
     }
 }
+
+/// Recorded doubles outcomes by individual, with coverage for team-only points.
+public struct DoublesOutcomeBreakdown {
+    public static let outcomes: [PointOutcome] = [.doubleFault, .winner, .forcedError, .unforcedError]
+    private var counts: [DoublesServer: [PointOutcome: Int]] = [:]
+    public private(set) var unassignedCount = 0
+
+    public init(stats: [PointStat]) {
+        for point in stats {
+            guard let team = point.outcome.attributedTeam(server: point.server, winner: point.winner) else {
+                continue
+            }
+            if let player = point.doublesOutcomePlayer, player.team == team {
+                counts[player, default: [:]][point.outcome, default: 0] += 1
+            } else {
+                unassignedCount += 1
+            }
+        }
+    }
+
+    public var hasAssignedOutcomes: Bool { !counts.isEmpty }
+
+    public func count(_ outcome: PointOutcome, for player: DoublesServer) -> Int {
+        counts[player]?[outcome] ?? 0
+    }
+
+    public static func label(for outcome: PointOutcome) -> String {
+        switch outcome {
+        case .doubleFault: return "Double faults"
+        case .winner: return "Winners"
+        case .forcedError: return "Forced errors"
+        case .unforcedError: return "Unforced errors"
+        case .uncategorized: return "Uncategorized"
+        }
+    }
+}

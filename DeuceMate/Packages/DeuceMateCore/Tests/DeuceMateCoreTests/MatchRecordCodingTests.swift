@@ -4,6 +4,26 @@ import XCTest
 
 final class MatchRecordCodingTests: XCTestCase {
 
+    func test_doublesAttribution_roundTripsAndSurvivesHealthProjection() throws {
+        let point = PointStat(setIndex: 0, server: .me, winner: .opponent,
+                             outcome: .doubleFault, isSecondServe: true, heartRateBPM: 140,
+                             doublesOutcomePlayer: .partner)
+        let data = try JSONEncoder().encode(point)
+        let decoded = try JSONDecoder().decode(PointStat.self, from: data)
+        XCTAssertEqual(decoded, point)
+        XCTAssertEqual(point.strippingHealthData().doublesOutcomePlayer, .partner)
+        XCTAssertEqual(point.strippingHealthData().fillingMissingHealthData(from: point), point)
+
+        var legacyJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        legacyJSON.removeValue(forKey: "doublesOutcomePlayer")
+        let legacyData = try JSONSerialization.data(withJSONObject: legacyJSON)
+        XCTAssertNil(try JSONDecoder().decode(PointStat.self, from: legacyData).doublesOutcomePlayer)
+
+        let pending = PendingPointInfo(server: .me, winner: .opponent, setIndex: 0,
+                                       isSecondServe: true, doublesServer: .partner)
+        XCTAssertEqual(try JSONDecoder().decode(PendingPointInfo.self, from: JSONEncoder().encode(pending)), pending)
+    }
+
     func test_matchRecord_roundTrip() throws {
         let record = MatchRecord(
             id: UUID(),

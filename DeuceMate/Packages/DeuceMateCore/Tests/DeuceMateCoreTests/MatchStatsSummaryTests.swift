@@ -4,6 +4,31 @@ import XCTest
 @testable import DeuceMateCore
 
 final class MatchStatsSummaryTests: XCTestCase {
+    func test_doublesBreakdown_usesIndividualAttributionAndTracksMissingPlayers() {
+        let stats: [PointStat] = [
+            PointStat(setIndex: 0, server: .me, winner: .opponent, outcome: .doubleFault, doublesOutcomePlayer: .me),
+            PointStat(setIndex: 0, server: .me, winner: .opponent, outcome: .doubleFault, doublesOutcomePlayer: .partner),
+            PointStat(setIndex: 0, server: .opponent, winner: .me, outcome: .doubleFault, doublesOutcomePlayer: .opponentS1),
+            PointStat(setIndex: 0, server: .opponent, winner: .me, outcome: .winner, doublesOutcomePlayer: .me),
+            PointStat(setIndex: 0, server: .opponent, winner: .opponent, outcome: .forcedError, doublesOutcomePlayer: .me),
+            PointStat(setIndex: 1, server: .me, winner: .opponent, outcome: .unforcedError, doublesOutcomePlayer: .partner),
+            PointStat(setIndex: 1, server: .opponent, winner: .me, outcome: .unforcedError),
+            PointStat(setIndex: 1, server: .me, winner: .me, outcome: .winner, doublesOutcomePlayer: .opponentS2),
+            PointStat(setIndex: 1, server: .opponent, winner: .me, outcome: .uncategorized)
+        ]
+        let breakdown = DoublesOutcomeBreakdown(stats: stats)
+        XCTAssertTrue(breakdown.hasAssignedOutcomes)
+        XCTAssertEqual(breakdown.count(.doubleFault, for: .me), 1)
+        XCTAssertEqual(breakdown.count(.doubleFault, for: .partner), 1)
+        XCTAssertEqual(breakdown.count(.doubleFault, for: .opponentS1), 1)
+        XCTAssertEqual(breakdown.count(.doubleFault, for: .opponentS2), 0)
+        XCTAssertEqual(breakdown.count(.winner, for: .me), 1)
+        XCTAssertEqual(breakdown.count(.forcedError, for: .me), 1)
+        XCTAssertEqual(breakdown.count(.unforcedError, for: .partner), 1)
+        XCTAssertEqual(breakdown.unassignedCount, 2)
+        XCTAssertFalse(DoublesOutcomeBreakdown(stats: [stats[6]]).hasAssignedOutcomes)
+    }
+
 
     // MARK: - Fixture
 

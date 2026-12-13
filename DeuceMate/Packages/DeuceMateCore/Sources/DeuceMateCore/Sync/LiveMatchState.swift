@@ -9,6 +9,8 @@ public struct LiveMatchRequest: Codable, Equatable {
     public var endingShot: EndingShot?
     public var pendingPoint: PendingPointInfo?
     public var pendingOutcome: PointOutcome?
+    public var pendingAttribution: PendingPointAttribution?
+    public var doublesOutcomePlayer: DoublesServer?
     /// The Watch prompt this request answers, exactly as the phone displayed it.
     /// The Watch refuses the answer unless the same prompt is still open, so a
     /// late tap can never dismiss a different changeover.
@@ -19,13 +21,16 @@ public struct LiveMatchRequest: Codable, Equatable {
     public init(action: String? = nil, matchID: UUID? = nil,
                 outcome: PointOutcome? = nil, endingShot: EndingShot? = nil,
                 pendingPoint: PendingPointInfo? = nil, pendingOutcome: PointOutcome? = nil,
-                prompt: LiveWatchPrompt? = nil, doublesServer: DoublesServer? = nil) {
+                prompt: LiveWatchPrompt? = nil, doublesServer: DoublesServer? = nil,
+                pendingAttribution: PendingPointAttribution? = nil, doublesOutcomePlayer: DoublesServer? = nil) {
         self.action = action
         self.matchID = matchID
         self.outcome = outcome
         self.endingShot = endingShot
         self.pendingPoint = pendingPoint
         self.pendingOutcome = pendingOutcome
+        self.pendingAttribution = pendingAttribution
+        self.doublesOutcomePlayer = doublesOutcomePlayer
         self.prompt = prompt
         self.doublesServer = doublesServer
     }
@@ -118,6 +123,7 @@ public struct LiveMatchState: Codable, Equatable {
     public let record: MatchRecord?
     public let pendingPoint: PendingPointInfo?
     public let pendingOutcome: PointOutcome?
+    public let pendingAttribution: PendingPointAttribution?
     public let inputEnabled: Bool
     public let blockingReason: String?
     /// The Watch screen currently pausing scoring, if the phone may answer it.
@@ -127,7 +133,8 @@ public struct LiveMatchState: Codable, Equatable {
 
     public init(record: MatchRecord?, pendingPoint: PendingPointInfo? = nil,
                 pendingOutcome: PointOutcome? = nil, inputEnabled: Bool,
-                blockingReason: String? = nil, prompt: LiveWatchPrompt? = nil) {
+                blockingReason: String? = nil, prompt: LiveWatchPrompt? = nil,
+                pendingAttribution: PendingPointAttribution? = nil) {
         // Project only the fields the board needs. Full records travel separately
         // using the reliable archive path, including for long live matches.
         self.record = record.map { r in
@@ -142,6 +149,7 @@ public struct LiveMatchState: Codable, Equatable {
         }
         self.pendingPoint = record == nil ? nil : pendingPoint
         self.pendingOutcome = record == nil ? nil : pendingOutcome
+        self.pendingAttribution = record == nil ? nil : pendingAttribution
         self.inputEnabled = inputEnabled
         self.blockingReason = blockingReason
         self.prompt = record == nil ? nil : prompt

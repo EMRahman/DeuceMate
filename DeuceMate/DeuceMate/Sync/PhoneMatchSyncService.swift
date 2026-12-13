@@ -443,14 +443,19 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
     func sendCommitEndingShot(_ shot: EndingShot) {
         sendStatAction(MatchSyncKey.statActionCommitEndingShot, shot: shot)
     }
+    func sendCommitAttribution(_ player: DoublesServer?) {
+        sendStatAction(MatchSyncKey.statActionCommitAttribution, player: player)
+    }
     func sendCancelOutcomeSelection() {
         sendStatAction(MatchSyncKey.statActionCancelOutcomeSelection)
     }
     func sendUndoPoint() { sendStatAction(MatchSyncKey.statActionUndoPoint) }
 
-    private func sendStatAction(_ action: String, outcome: PointOutcome? = nil, shot: EndingShot? = nil) {
+    private func sendStatAction(_ action: String, outcome: PointOutcome? = nil, shot: EndingShot? = nil,
+                                player: DoublesServer? = nil) {
         sendLiveCommand(LiveMatchRequest(action: action, matchID: liveState?.record?.id,
-            outcome: outcome, endingShot: shot, pendingPoint: pendingPoint, pendingOutcome: pendingPointOutcome))
+            outcome: outcome, endingShot: shot, pendingPoint: pendingPoint, pendingOutcome: pendingPointOutcome,
+            pendingAttribution: liveState?.pendingAttribution, doublesOutcomePlayer: player))
     }
 
     /// Answer the Watch screen that is pausing play (changeover OK, "Who serves

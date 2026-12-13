@@ -116,6 +116,7 @@ flowchart RL
     P -- "score command: point to me /<br/>point to opponent / undo<br/>(only when 'iPhone Input' is on)" --> W
     P -- "categorisation command: pick outcome /<br/>pick ending shot / cancel / undo point<br/>(only when 'iPhone Input' is on)" --> W
     P -- "prompt answer: changeover OK /<br/>doubles 'Who serves next?'<br/>(only when 'iPhone Input' is on)" --> W
+    P -- "doubles outcome player or Skip<br/>for the current categorization step" --> W
     P -- "delete this match from the watch<br/>(phone keeps its archive copy)" --> W
     P -- "manually entered or resumed match<br/>(handed to the watch to own)" --> W
     P -- "End at Current Score<br/>(completed archive checkpoint)" --> W

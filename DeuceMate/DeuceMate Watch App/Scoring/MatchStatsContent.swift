@@ -6,12 +6,51 @@ struct MatchStatsContent: View {
     let stats: [PointStat]
     let matchType: MatchType
     var setElapsedSeconds: [Int: TimeInterval] = [:]
+    @State private var expandedPlayer: DoublesServer?
     @Environment(\.appTheme) private var theme
     private var meColor: Color { theme.colors.me }
     private var oppColor: Color { theme.colors.opponent }
     private var focalLabel: String { matchType == .doubles ? "Our" : "Me" }
     private var opponentLabel: String { "Opp" }
     var body: some View { tvStatRows }
+
+    private var doublesOutcomeRows: some View {
+        let breakdown = DoublesOutcomeBreakdown(stats: stats)
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("Outcomes by player")
+                .font(.caption2.weight(.semibold))
+            if breakdown.hasAssignedOutcomes {
+                ForEach(DoublesServer.allCases, id: \.self) { player in
+                    Button {
+                        expandedPlayer = expandedPlayer == player ? nil : player
+                    } label: {
+                        Label(player.playerLabel,
+                              systemImage: expandedPlayer == player ? "chevron.down" : "chevron.right")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .font(.caption2)
+                    if expandedPlayer == player {
+                        ForEach(DoublesOutcomeBreakdown.outcomes) { outcome in
+                            HStack {
+                                Text(DoublesOutcomeBreakdown.label(for: outcome))
+                                Spacer()
+                                Text(breakdown.count(outcome, for: player), format: .number)
+                                    .monospacedDigit()
+                            }
+                            .font(.caption2)
+                        }
+                    }
+                }
+            }
+            if breakdown.unassignedCount > 0 {
+                Text("\(breakdown.unassignedCount) outcomes without a player")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+    }
 
     // MARK: - TV-style comparison primitives
 
@@ -261,6 +300,9 @@ struct MatchStatsContent: View {
                            meDen: me.lostPoints,
                     oppNum: opp.myDoubleFaults + opp.myUnforcedErrors,
                            oppDen: opp.lostPoints)
+                if matchType == .doubles {
+                    doublesOutcomeRows
+                }
                 if me.uncategorizedCount > 0 {
                     Text("(\(me.uncategorizedCount) uncategorized)")
                         .font(.system(size: 9))

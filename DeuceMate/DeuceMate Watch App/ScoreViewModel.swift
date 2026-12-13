@@ -188,7 +188,8 @@ class ScoreViewModel: ObservableObject {
     /// observers would normally echo each mutation back to the phone, but the
     /// phone already drove this change so we suppress the round-trip and emit
     /// a single coalesced update at the end.
-    func applyRemoteStatAction(_ action: String, outcome: PointOutcome?, endingShot: EndingShot?) {
+    func applyRemoteStatAction(_ action: String, outcome: PointOutcome?, endingShot: EndingShot?,
+                               doublesOutcomePlayer: DoublesServer? = nil, askForPlayer: Bool = true) {
         guard iPhoneInputEnabled else { return }
         guard pendingStatPoint != nil else { return }
 
@@ -206,7 +207,9 @@ class ScoreViewModel: ObservableObject {
             selectOutcome(outcome)
         case MatchSyncKey.statActionCommitEndingShot:
             guard let endingShot else { return }
-            commitEndingShot(endingShot)
+            commitEndingShot(endingShot, askForPlayer: askForPlayer)
+        case MatchSyncKey.statActionCommitAttribution:
+            commitAttribution(doublesOutcomePlayer)
         case MatchSyncKey.statActionCancelOutcomeSelection:
             cancelOutcomeSelection()
         case MatchSyncKey.statActionUndoPoint:
@@ -282,14 +285,21 @@ class ScoreViewModel: ObservableObject {
             pushPendingPointToPhone()
         }
     }
-    /// Phase-1 selection of the two-step categorization sheet. Set after the
-    /// user picks an outcome; cleared on commit, undo, or back. nil while the
-    /// sheet is on its outcome step (or when detailed tracking is off).
+    /// Selected outcome while a shot or doubles player is still needed.
     @Published var pendingOutcome: PointOutcome? = nil {
         didSet {
-            guard !isApplyingRemoteStatAction,
-                  oldValue != pendingOutcome else { return }
-            pushPendingPointToPhone()
+            if pendingOutcome == nil, pendingAttribution != nil {
+                pendingAttribution = nil
+            } else if !isApplyingRemoteStatAction, oldValue != pendingOutcome {
+                pushPendingPointToPhone()
+            }
+        }
+    }
+    @Published private(set) var pendingAttribution: PendingPointAttribution? {
+        didSet {
+            if !isApplyingRemoteStatAction, oldValue != pendingAttribution {
+                pushPendingPointToPhone()
+            }
         }
     }
     /// Re-entrancy guard. When `applyRemoteStatAction` mutates pending state in
@@ -488,6 +498,7 @@ class ScoreViewModel: ObservableObject {
         let isOnSecondServe: Bool
         let pendingStatPoint: PendingPointInfo?
         let pendingOutcome: PointOutcome?
+        let pendingAttribution: PendingPointAttribution?
         let currentMatchID: UUID?
         let checkpointRevision: UInt64
         let matchElapsedSeconds: TimeInterval
@@ -530,6 +541,7 @@ class ScoreViewModel: ObservableObject {
              isOnSecondServe: Bool = false,
              pendingStatPoint: PendingPointInfo? = nil,
              pendingOutcome: PointOutcome? = nil,
+             pendingAttribution: PendingPointAttribution? = nil,
              currentMatchID: UUID? = nil,
              checkpointRevision: UInt64 = 0,
              matchElapsedSeconds: TimeInterval = 0,
@@ -572,6 +584,7 @@ class ScoreViewModel: ObservableObject {
             self.isOnSecondServe = isOnSecondServe
             self.pendingStatPoint = pendingStatPoint
             self.pendingOutcome = pendingOutcome
+            self.pendingAttribution = pendingAttribution
             self.currentMatchID = currentMatchID
             self.checkpointRevision = checkpointRevision
             self.matchElapsedSeconds = matchElapsedSeconds
@@ -606,6 +619,7 @@ class ScoreViewModel: ObservableObject {
             isOnSecondServe = try c.decodeIfPresent(Bool.self, forKey: .isOnSecondServe) ?? false
             pendingStatPoint = try c.decodeIfPresent(PendingPointInfo.self, forKey: .pendingStatPoint)
             pendingOutcome = try c.decodeIfPresent(PointOutcome.self, forKey: .pendingOutcome)
+            pendingAttribution = try c.decodeIfPresent(PendingPointAttribution.self, forKey: .pendingAttribution)
             checkpointRevision = try c.decodeIfPresent(UInt64.self, forKey: .checkpointRevision) ?? 0
             currentMatchID = try c.decodeIfPresent(UUID.self, forKey: .currentMatchID)
             matchElapsedSeconds = try c.decodeIfPresent(TimeInterval.self, forKey: .matchElapsedSeconds) ?? 0
@@ -1047,6 +1061,7 @@ class ScoreViewModel: ObservableObject {
         // Capture stats context BEFORE updateScore, since updateScore rotates
         // the server when a game completes.
         let serverBefore = currentServer
+        let doublesServerBefore = matchType == .doubles ? doublesServer : nil
         let setIndexBefore = max(sets.count - 1, 0)
         let wasSecondServe = isOnSecondServe
         let wasBreakPoint = isCurrentPointBreakPoint()
@@ -1087,7 +1102,8 @@ class ScoreViewModel: ObservableObject {
                 setIndex: setIndexBefore,
                 isSecondServe: wasSecondServe,
                 isBreakPoint: wasBreakPoint,
-                gameScoreAtStart: scoreSnapshot
+                gameScoreAtStart: scoreSnapshot,
+                doublesServer: doublesServerBefore
             )
             pendingStatPoint = info
         } else {
@@ -1109,6 +1125,7 @@ class ScoreViewModel: ObservableObject {
         guard !stateWritesBlocked else { return }
         let opponent = player == .me ? ScoreViewModel.Player.opponent : ScoreViewModel.Player.me
         let serverBefore = currentServer
+        let doublesServerBefore = matchType == .doubles ? doublesServer : nil
         let setIndexBefore = max(sets.count - 1, 0)
         let wasSecondServe = isOnSecondServe
         let wasBreakPoint = isCurrentPointBreakPoint()
@@ -1148,7 +1165,8 @@ class ScoreViewModel: ObservableObject {
                 setIndex: setIndexBefore,
                 isSecondServe: wasSecondServe,
                 isBreakPoint: wasBreakPoint,
-                gameScoreAtStart: scoreSnapshot
+                gameScoreAtStart: scoreSnapshot,
+                doublesServer: doublesServerBefore
             )
             pendingStatPoint = info
         } else {
@@ -1313,40 +1331,54 @@ class ScoreViewModel: ObservableObject {
         resumedRecentPoints = []
     }
 
-    /// Phase 1 of the two-step categorization sheet. The user picked an
-    /// outcome; if detailed shot tracking is on AND the outcome is ambiguous
-    /// about ending shot, stash the outcome and let the sheet advance to
-    /// phase 2. Otherwise commit immediately (DF auto-locks ending shot to
-    /// `.serve`; with detailed tracking off we just store nil).
     func selectOutcome(_ outcome: PointOutcome) {
-        guard pendingStatPoint != nil else { return }
+        guard pendingStatPoint != nil, pendingOutcome == nil else { return }
         if outcome == .doubleFault {
-            commitPointStat(outcome: .doubleFault, endingShot: .serve)
-            return
-        }
-        if detailedShotTrackingEnabled {
+            commitPointStat(outcome: outcome, endingShot: .serve)
+        } else if detailedShotTrackingEnabled {
             pendingOutcome = outcome
-            // Both the Watch sheet and phone commands use this method. Keep
-            // the saved phase current regardless of which device changed it.
             saveState()
         } else {
-            commitPointStat(outcome: outcome, endingShot: nil)
+            completeOutcome(outcome, endingShot: nil)
         }
     }
 
-    /// Phase 2 of the two-step sheet. Commits the previously stashed outcome
-    /// with the user's chosen ending shot.
-    func commitEndingShot(_ shot: EndingShot) {
-        guard let outcome = pendingOutcome else { return }
-        commitPointStat(outcome: outcome, endingShot: shot)
+    func commitEndingShot(_ shot: EndingShot, askForPlayer: Bool = true) {
+        guard let outcome = pendingOutcome, pendingAttribution == nil else { return }
+        if askForPlayer {
+            completeOutcome(outcome, endingShot: shot)
+        } else {
+            commitPointStat(outcome: outcome, endingShot: shot)
+        }
     }
 
-    /// Back affordance on phase 2: drop the stashed outcome so the sheet
-    /// re-renders phase 1. The score change is left intact; use `undo()` to
-    /// roll the whole point back.
+    private func completeOutcome(_ outcome: PointOutcome, endingShot: EndingShot?) {
+        if matchType == .doubles,
+           outcome != .uncategorized,
+           !(outcome == .winner && endingShot == .serve && pendingStatPoint?.doublesServer != nil) {
+            pendingOutcome = outcome
+            pendingAttribution = PendingPointAttribution(endingShot: endingShot)
+            saveState()
+        } else {
+            commitPointStat(outcome: outcome, endingShot: endingShot)
+        }
+    }
+
+    func commitAttribution(_ player: DoublesServer?) {
+        guard let pending = pendingStatPoint, let outcome = pendingOutcome,
+              let attribution = pendingAttribution,
+              player.map(pending.attributionChoices(for: outcome).contains) ?? true else { return }
+        commitPointStat(outcome: outcome, endingShot: attribution.endingShot, attributedPlayer: player)
+    }
+
+    /// Return to the preceding categorization step, keeping the scored point.
     func cancelOutcomeSelection() {
         guard pendingOutcome != nil else { return }
-        pendingOutcome = nil
+        if pendingAttribution?.endingShot != nil {
+            pendingAttribution = nil
+        } else {
+            pendingOutcome = nil
+        }
         saveState()
     }
 
@@ -1360,8 +1392,12 @@ class ScoreViewModel: ObservableObject {
     /// most recently scored point. Appends a `PointStat`, stamps its id onto
     /// the most recent `HistoryEntry` so undo can locate it, and resets the
     /// second-serve flag for the next point.
-    func commitPointStat(outcome: PointOutcome, endingShot: EndingShot?) {
+    func commitPointStat(outcome: PointOutcome, endingShot: EndingShot?, attributedPlayer: DoublesServer? = nil) {
         guard let pending = pendingStatPoint else { return }
+        let automaticPlayer = outcome == .doubleFault || (outcome == .winner && endingShot == .serve)
+            ? pending.doublesServer : nil
+        let player = attributedPlayer ?? automaticPlayer
+        let attribution = player.flatMap { pending.attributionChoices(for: outcome).contains($0) ? $0 : nil }
         let stat = PointStat(
             setIndex: pending.setIndex,
             server: pending.server,
@@ -1372,7 +1408,8 @@ class ScoreViewModel: ObservableObject {
             endingShot: detailedShotTrackingEnabled ? endingShot : nil,
             gameScoreAtStart: pending.gameScoreAtStart,
             heartRateBPM: currentHeartRateForStat(),
-            stepsCumulative: currentStepsForStat()
+            stepsCumulative: currentStepsForStat(),
+            doublesOutcomePlayer: attribution
         )
         currentMatchStats.append(stat)
         stampStatID(stat.id)
@@ -1868,6 +1905,7 @@ class ScoreViewModel: ObservableObject {
             isOnSecondServe: isOnSecondServe,
             pendingStatPoint: pendingStatPoint,
             pendingOutcome: pendingOutcome,
+            pendingAttribution: pendingAttribution,
             currentMatchID: currentMatchID,
             checkpointRevision: checkpointRevision,
             matchElapsedSeconds: snapshotElapsed,
@@ -1981,7 +2019,7 @@ class ScoreViewModel: ObservableObject {
             return LiveMatchReply(state: LiveMatchState(record: currentLiveRecord(),
                 pendingPoint: pendingStatPoint, pendingOutcome: pendingOutcome,
                 inputEnabled: iPhoneInputEnabled, blockingReason: blocker,
-                prompt: liveWatchPrompt), message: message)
+                prompt: liveWatchPrompt, pendingAttribution: pendingAttribution), message: message)
         }
         guard let action = request.action else { return snapshot() }
         guard iPhoneInputEnabled else { return snapshot(message: "Enable iPhone Input on the Watch to score here.") }
@@ -2017,12 +2055,17 @@ class ScoreViewModel: ObservableObject {
         case MatchSyncKey.scoreCommandWinMe, MatchSyncKey.scoreCommandWinOpp, MatchSyncKey.scoreCommandUndo:
             applyRemoteScoreCommand(action, matchID: id)
         case MatchSyncKey.statActionSelectOutcome, MatchSyncKey.statActionCommitEndingShot,
-             MatchSyncKey.statActionCancelOutcomeSelection, MatchSyncKey.statActionUndoPoint:
-            guard let pending = request.pendingPoint, pending == pendingStatPoint,
-                  request.pendingOutcome == pendingOutcome else {
+             MatchSyncKey.statActionCommitAttribution, MatchSyncKey.statActionCancelOutcomeSelection,
+             MatchSyncKey.statActionUndoPoint:
+            guard let shown = request.pendingPoint, let pending = pendingStatPoint,
+                  pending.matchesLiveRequest(shown),
+                  request.pendingOutcome == pendingOutcome,
+                  request.pendingAttribution == pendingAttribution else {
                 return snapshot(message: "The pending point changed. Check the Watch's current point.")
             }
-            applyRemoteStatAction(action, outcome: request.outcome, endingShot: request.endingShot)
+            applyRemoteStatAction(action, outcome: request.outcome, endingShot: request.endingShot,
+                                  doublesOutcomePlayer: request.doublesOutcomePlayer,
+                                  askForPlayer: shown.doublesServer != nil || pending.doublesServer == nil)
         default:
             return snapshot(message: "This scoring action is unavailable.")
         }
@@ -2106,6 +2149,7 @@ class ScoreViewModel: ObservableObject {
             isOnSecondServe = state.isOnSecondServe
             pendingStatPoint = state.pendingStatPoint
             pendingOutcome = state.pendingOutcome
+            pendingAttribution = state.pendingAttribution
             currentMatchID = state.currentMatchID
             checkpointRevision = currentMatchID == nil ? 0 : max(1, state.checkpointRevision)
             liveMatchTags = state.currentMatchTags
