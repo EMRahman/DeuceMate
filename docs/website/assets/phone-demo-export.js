@@ -164,5 +164,9 @@
     viewer=viewer.replace('root.appendChild(header());','root.appendChild(el("div", { class: "note", text: "Browser demo · sample match data and health measurements are fictional." }));\n        root.appendChild(header());');
     return native.head+'\n<style>\n'+native.css+'\n</style>\n</head>\n<body><div id="root">'+fallback(data,c)+'</div><script>\nconst DATA = '+json(data)+';\n</script><script>\n'+viewer+'\n</script></body></html>\n';
   }
-  window.DeuceMatePhoneExport={html:html,text:text,model:model,maxHR:maxHR};
+  // MatchRecord.exportableRecord: a match recorded for someone else leaves the
+  // recorder's Health data (heart rate, steps, calories, distance) out of every export.
+  function exportable(r,pts){if(!(r&&r.tags&&r.tags.recordedForOthers))return {r:r,pts:pts};function strip(p){var q=Object.assign({},p);delete q.heartRateBPM;delete q.stepsCumulative;return q;}var copy=Object.assign({},r,{steps:null,kcal:null,distance:null,stats:(r.stats||[]).map(strip)});return {r:copy,pts:(pts||[]).map(strip)};}
+  function wrap(fn){return function(r,pts){var e=exportable(r,pts),args=[].slice.call(arguments);args[0]=e.r;args[1]=e.pts;return fn.apply(null,args);};}
+  window.DeuceMatePhoneExport={html:wrap(html),text:wrap(text),model:wrap(model),maxHR:maxHR};
 })();

@@ -204,6 +204,14 @@ public struct MatchTags: Codable, Equatable, Sendable {
     /// `updatedAt` (lexicographic `uuidString` order, larger wins). Legacy
     /// tags without one decode as `legacyRevisionID`; every edit mints a new one.
     public var revisionID: UUID
+    /// The recorder did not play in this match: they scored it for someone
+    /// else (another player, or a doubles pair they weren't part of). The
+    /// match stays in the archive with its full point record, but it is not
+    /// the recorder's own tennis, so every cross-match statistic about "me" —
+    /// Trends, head-to-head, previous-match comparison, the opponent directory
+    /// and Game Plan evidence — leaves it out (`MatchRecord.isRecordedForOthers`).
+    /// Rides on the tag clock like every other match detail; absent ⇒ `false`.
+    public var recordedForOthers: Bool
 
     /// Typed view of `competitionTypeRaw`. `nil` for "not set" AND for a raw
     /// value this build does not know — the raw string is kept either way.
@@ -229,6 +237,7 @@ public struct MatchTags: Codable, Equatable, Sendable {
         opponents: [TaggedPlayer] = [],
         partner: TaggedPlayer? = nil,
         competitionType: CompetitionType? = nil,
+        recordedForOthers: Bool = false,
         updatedAt: Date,
         revisionID: UUID = UUID()
     ) {
@@ -236,6 +245,7 @@ public struct MatchTags: Codable, Equatable, Sendable {
             opponents: opponents,
             partner: partner,
             competitionTypeRaw: competitionType?.rawValue,
+            recordedForOthers: recordedForOthers,
             updatedAt: updatedAt,
             revisionID: revisionID
         )
@@ -245,12 +255,14 @@ public struct MatchTags: Codable, Equatable, Sendable {
         opponents: [TaggedPlayer] = [],
         partner: TaggedPlayer? = nil,
         competitionTypeRaw: String?,
+        recordedForOthers: Bool = false,
         updatedAt: Date,
         revisionID: UUID = UUID()
     ) {
         self.opponents = opponents
         self.partner = partner
         self.competitionTypeRaw = competitionTypeRaw
+        self.recordedForOthers = recordedForOthers
         self.updatedAt = updatedAt
         self.revisionID = revisionID
     }
@@ -266,6 +278,7 @@ public struct MatchTags: Codable, Equatable, Sendable {
         opponents = (lossyOpponents ?? []).compactMap(\.value)
         partner = try? c.decodeIfPresent(TaggedPlayer.self, forKey: .partner)
         competitionTypeRaw = try? c.decodeIfPresent(String.self, forKey: .competitionTypeRaw)
+        recordedForOthers = ((try? c.decodeIfPresent(Bool.self, forKey: .recordedForOthers)) ?? nil) ?? false
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? .distantPast
         revisionID = (try? c.decodeIfPresent(UUID.self, forKey: .revisionID)) ?? Self.legacyRevisionID
         self = sanitized()
@@ -273,10 +286,15 @@ public struct MatchTags: Codable, Equatable, Sendable {
 
     // MARK: Derived
 
-    /// No opponent, no partner and no competition — what "Clear details" saves.
+    /// No opponent, no partner, no competition and not recorded for others —
+    /// what "Clear details" saves.
     public var isEmpty: Bool {
-        opponents.isEmpty && partner == nil && competitionTypeRaw == nil
+        opponents.isEmpty && partner == nil && competitionTypeRaw == nil && !recordedForOthers
     }
+
+    /// The caption fragment for `recordedForOthers`, shared by the archive
+    /// row, Match Info and the watch caption.
+    public static let recordedForOthersLabel = "Recorded for others"
 
     /// Partner (if any) then opponents, in display order.
     public var allPlayers: [TaggedPlayer] {
@@ -286,8 +304,9 @@ public struct MatchTags: Codable, Equatable, Sendable {
     public var playerIDs: Set<UUID> { Set(allPlayers.map(\.id)) }
 
     /// One-line summary for archive rows and the watch caption, e.g.
-    /// "vs Alex · League" or "With Sam vs Alex & Jo · Tournament". `nil` when
-    /// there is nothing to show (empty, or only an unknown future competition).
+    /// "vs Alex · League", "With Sam vs Alex & Jo · Tournament" or
+    /// "vs Alex · Recorded for others". `nil` when there is nothing to show
+    /// (empty, or only an unknown future competition).
     public var displayLine: String? {
         var who: [String] = []
         if let partner { who.append("With \(partner.name)") }
@@ -297,6 +316,7 @@ public struct MatchTags: Codable, Equatable, Sendable {
         var parts: [String] = []
         if !who.isEmpty { parts.append(who.joined(separator: " ")) }
         if let competitionType { parts.append(competitionType.displayLabel) }
+        if recordedForOthers { parts.append(Self.recordedForOthersLabel) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -323,7 +343,9 @@ public struct MatchTags: Codable, Equatable, Sendable {
     /// `revisionID.uuidString`, then fewer `allPlayers` (so a singles-normalized
     /// copy supersedes its untrimmed source with the same clock), then (only for two
     /// legacy/identical-clock revisions with different contents) a canonical content
-    /// key. `false` for an identical value.
+    /// key that ranks a `recordedForOthers` copy first, so a lossy re-encode of
+    /// the same revision by an older build (which drops the flag) never wins.
+    /// `false` for an identical value.
     public func supersedes(_ other: MatchTags) -> Bool {
         if updatedAt != other.updatedAt { return updatedAt > other.updatedAt }
         if revisionID != other.revisionID { return revisionID.uuidString > other.revisionID.uuidString }
@@ -344,7 +366,10 @@ public struct MatchTags: Codable, Equatable, Sendable {
                 + field(value.playStyleRaw)
                 + field(value.playingNotes)
         }
-        return field(competitionTypeRaw) + field(partner.map(player))
+        // Leading flag: "R1" > "R0", so on an otherwise tied revision the copy
+        // that still carries `recordedForOthers` beats one an older build
+        // re-encoded without it.
+        return (recordedForOthers ? "R1" : "R0") + field(competitionTypeRaw) + field(partner.map(player))
             + "\(opponents.count):" + opponents.map(player).joined()
     }
 
@@ -468,6 +493,19 @@ public struct MatchTags: Codable, Equatable, Sendable {
 // MARK: - Applying tags to a record
 
 public extension MatchRecord {
+    /// The recorder scored this match for someone else and did not play in it
+    /// (`MatchTags.recordedForOthers`). Cross-match "my stats" — Trends,
+    /// head-to-head, previous-match comparison, the opponent directory, Game
+    /// Plan evidence — leave such a match out; its own report still shows it.
+    var isRecordedForOthers: Bool { tags?.recordedForOthers == true }
+
+    /// The copy an export of this match may carry. A match recorded for
+    /// someone else drops the Health-derived fields: the recorder's heart
+    /// rate, steps and calories describe the person holding the watch, not
+    /// either side of the match, so a shared report must not present them as
+    /// the tracked player's.
+    var exportableRecord: MatchRecord { isRecordedForOthers ? strippingHealthData() : self }
+
     /// This record with `incoming` tags merged in by the tag clock. The body
     /// (score, completion, stats, health) is never touched — a tag-only update
     /// can never advance a score or complete a match. The watch's

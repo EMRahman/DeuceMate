@@ -904,3 +904,51 @@ both devices; AI prompt with names off contains no typed name.
 This revision is documentation only. No Swift implementation or executable test
 results are claimed here; the table defines verification required by the shipping
 PRs. No workflows are manually triggered for this design review.
+
+## 13. Recorded for someone else (added 2026-12-14)
+
+A user sometimes scores a match they didn't play in: a friend's singles, a
+doubles pair they weren't part of, a child's match. That match's points are
+real, but they are not the recorder's tennis, so they must not feed any "me"
+statistic.
+
+**Model.** `MatchTags.recordedForOthers: Bool`, decoded with `try?` +
+`decodeIfPresent` + `false` (absent or malformed ⇒ the recorder's own match).
+It rides on the tag clock like every other match detail, so it needs no new
+wire key: it syncs with `matchTagsUpdate`, merges with `MatchTags.merged`,
+backs up with the archive and is cleared by Clear Match Details.
+`MatchRecord.isRecordedForOthers` is the one predicate every consumer reads.
+
+- `isEmpty` is false for a flag-only value; `displayLine` appends
+  "Recorded for others" (archive rows, Match Info, the watch caption).
+- An older build drops the unknown key but keeps `(updatedAt, revisionID)`.
+  `canonicalContentKey` therefore leads with the flag, so on an otherwise tied
+  revision the flagged copy supersedes the lossy one in either order, and §6.1
+  reconciliation resends it to a watch whose copy lost it.
+- `PhoneStatsStore.updateMatchDetails` counts a flag-only change as an edit.
+
+**What leaves the match out.**
+
+| Consumer | Rule |
+|---|---|
+| Trends | `MatchTrendSample.init?(record:)` returns `nil` |
+| Head-to-head | `Matchup(record:)` is `nil`; `HeadToHead.tally` skips it |
+| Compare with previous match | Never a baseline or picker candidate; for the match itself `PreviousMatchBaseline.select` is `.recordedForOthers`, the picker is empty and the iPhone hides the Compare row |
+| Opponents | `OpponentDirectory` counts no appearance; `OpponentsView` lists no pending/past match and no "incomplete doubles tags" note for it |
+| Game Plan | `GamePlanEligibility.candidates` skips it entirely (not even "untagged singles") |
+| Review prompt | Its win is not the user's win |
+
+The roster (`PlayerRoster.entries`) still offers its players for picking; they
+just aren't the recorder's opponents.
+
+**The match's own report.** Stats stay, framed as "Me" = the side the recorder
+scored. Pulse Coach and Health-based coaching are hidden (the heart rate and
+steps are the recorder's, not a player's). Every export uses
+`MatchRecord.exportableRecord`, which strips the Health-derived fields, and
+`MatchExportDetails` never carries the recorder's name for such a match (it
+would label the "Me" seat) — it adds a "Recorded for:" overview row and an AI
+context line explaining who "Me" is instead. The HTML schema is unchanged.
+
+**Not done (follow-ups).** There is no slot to name the player on the "Me"
+side of someone else's singles match, and the report still labels that side
+"Me". The watch shows the caption read-only; tagging stays iPhone-only (§9).

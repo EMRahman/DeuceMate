@@ -301,7 +301,9 @@ struct MatchDetailView: View {
             focal: .me,
             setElapsedSeconds: record.setElapsedSeconds,
             setScope: coachSetScope,
-            matchType: record.matchType,
+            // nil keeps Health coaching off: in a match recorded for someone
+            // else the heart rate and steps are the recorder's, not a player's.
+            matchType: record.isRecordedForOthers ? nil : record.matchType,
             resumeEvents: record.resumeEvents
         )
     }
@@ -390,7 +392,7 @@ struct MatchDetailView: View {
     /// `includesRawPoints: true` covers the recorder-framed HTML and manual paths.
     private func beginShare(items: [Any], focal: Player, includesRawPoints: Bool) {
         let fields = HealthExportConsent.presentFields(
-            in: record, focal: focal, includesRawPoints: includesRawPoints
+            in: record.exportableRecord, focal: focal, includesRawPoints: includesRawPoints
         )
         // An included private note is disclosed in the SAME alert as any
         // health data, so everything leaving the device is one reviewable step.
@@ -410,7 +412,7 @@ struct MatchDetailView: View {
     /// recorder's full set (`.me`, raw points included: the superset of both
     /// perspectives' prompts). No health ⇒ open the sheet directly.
     private func beginAICoach() {
-        let fields = HealthExportConsent.presentFields(in: record, focal: .me, includesRawPoints: true)
+        let fields = HealthExportConsent.presentFields(in: record.exportableRecord, focal: .me, includesRawPoints: true)
         if fields.isEmpty {
             showAICoachSheet = true
         } else {
@@ -622,11 +624,15 @@ struct MatchDetailView: View {
                     categorizedCount: filteredStats.filter { $0.outcome != .uncategorized }.count
                 )
 
-                PulseCoachSection(
-                    summary: meSummary,
-                    record: record,
-                    filteredStats: filteredStats
-                )
+                // Pulse Coach ties the recorder's heart rate to points they
+                // played; someone else's match has no such link.
+                if !record.isRecordedForOthers {
+                    PulseCoachSection(
+                        summary: meSummary,
+                        record: record,
+                        filteredStats: filteredStats
+                    )
+                }
 
                 if hasAnyOutcomeData {
                     Section(header: comparisonSectionHeader("Outcome Breakdown")) {
@@ -778,7 +784,9 @@ struct MatchDetailView: View {
         .task(id: currentExportInputs) {
             exportSummary = ""; exportFull = ""; exportSummaryOpp = ""; exportFullOpp = ""
             htmlExportURL = nil; htmlExportURLOpp = nil
-            let record = record
+            // A match recorded for someone else leaves the recorder's Health
+            // data out of every export (`MatchRecord.exportableRecord`).
+            let record = record.exportableRecord
             let maxHR = resolvedMaxHR
             let filename = htmlExportFilename(for: .me)
             let filenameOpp = htmlExportFilename(for: .opponent)
@@ -981,7 +989,7 @@ struct MatchDetailView: View {
     /// note off by default) and rebuilds the prompt from this pure closure on
     /// change.
     private var aiCoachSheet: some View {
-        let record = record
+        let record = record.exportableRecord
         let maxHR = resolvedMaxHR
         let ntrp = playerNTRP
         let note = noteText

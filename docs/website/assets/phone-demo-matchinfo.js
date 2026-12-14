@@ -39,9 +39,15 @@
     if (who.length) parts.push(who.join(" "));
     var comp = label(COMPETITIONS, tags.competition);
     if (comp) parts.push(comp);
+    if (tags.recordedForOthers) parts.push(RECORDED_FOR_OTHERS);
     return parts.length ? parts.join(" · ") : null;
   }
-  function whoLine(tags) { return displayLine(Object.assign({}, tags, { competition: null })); }
+  // MatchTags.recordedForOthers: the recorder scored this match for someone
+  // else, so it is left out of every "my stats" view (MatchRecord.isRecordedForOthers).
+  var RECORDED_FOR_OTHERS = "Recorded for others";
+  function notMine(rec) { return !!(rec && rec.tags && rec.tags.recordedForOthers); }
+  function emptyTags(t) { return !(t.opponents || []).length && !t.partner && !t.competition && !t.recordedForOthers; }
+  function whoLine(tags) { return displayLine(Object.assign({}, tags, { competition: null, recordedForOthers: false })); }
   function playersDroppedConvertingToSingles(rec) {
     var t = rec.tags; if (!t || rec.matchType !== "doubles") return [];
     return (t.partner ? [t.partner] : []).concat((t.opponents || []).slice(1));
@@ -49,7 +55,7 @@
   function convertedTags(tags, target) {
     if (!tags || target !== "singles") return tags;
     var next = Object.assign({}, tags, { partner: null, opponents: (tags.opponents || []).slice(0, 1) });
-    return !next.opponents.length && !next.competition ? null : next;
+    return emptyTags(next) ? null : next;
   }
   function convertible(rec) { return rec.endTime ? (rec.matchType === "doubles" ? "singles" : "doubles") : null; }
   function convert(phone, rec) {
@@ -74,7 +80,7 @@
 
   // MARK: head-to-head (completed-only, same matchup + type)
   function key(rec) {
-    var t = rec.tags; if (!t || !(t.opponents || []).length) return null;
+    var t = rec.tags; if (!t || t.recordedForOthers || !(t.opponents || []).length) return null;
     var opp = t.opponents.map(pid).sort().join("|");
     if (rec.matchType === "doubles") { if (t.opponents.length < 2 || !t.partner) return null; return "d:" + opp + ":" + pid(t.partner); }
     return "s:" + opp;
@@ -88,7 +94,8 @@
     return wins + "–" + losses + " in " + all.length + " match" + (all.length === 1 ? "" : "es") + " · last " + Math.min(3, all.length) + ": " + form;
   }
   function previousMatch(phone, rec) {
-    var k = key(rec), list = phone.records().filter(function (r) { return r.id !== rec.id && !window.DeuceMateChronology.inProgress(r) && window.DeuceMateChronology.oldest(r, rec) < 0; }).sort(window.DeuceMateChronology.newest);
+    if (notMine(rec)) return null;
+    var k = key(rec), list = phone.records().filter(function (r) { return r.id !== rec.id && !notMine(r) && !window.DeuceMateChronology.inProgress(r) && window.DeuceMateChronology.oldest(r, rec) < 0; }).sort(window.DeuceMateChronology.newest);
     var rematch = k ? list.find(function (r) { return key(r) === k; }) : null;
     if (rematch) return { rec: rematch, kind: "Previous match against the same opponent" };
     var same = list.find(function (r) { return r.matchType === rec.matchType; });
@@ -215,6 +222,12 @@
     function dbl() { return draft.type === "doubles"; }
     function paint() {
       body.replaceChildren();
+      var forOthers = h("label", "mi-row mi-switch"), forOthersInput = document.createElement("input");
+      forOthersInput.type = "checkbox"; forOthersInput.className = "phone-toggle"; forOthersInput.checked = !!draft.recordedForOthers; forOthersInput.dataset.testid = "recorded-for-others-toggle";
+      forOthersInput.setAttribute("aria-label", "Recorded for someone else"); forOthers.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:12px";
+      forOthersInput.addEventListener("change", function () { draft.recordedForOthers = forOthersInput.checked; paint(); });
+      forOthers.append(h("span", "mi-row-title", "Recorded for someone else"), forOthersInput);
+      body.append(group(null, forOthers), footnote("Turn on if you scored this match for other players and didn't play in it. It stays in your archive with its full report, but is left out of your Trends, head-to-head records, match comparisons and Game Plans, and its shared reports leave out your heart rate, steps and calories."));
       body.append(sectionTitle("Competition Type"));
       var grid = h("div", "mi-tiles");
       COMPETITIONS.forEach(function (c) {
@@ -226,7 +239,9 @@
       if (dbl()) { body.append(sectionTitle("Partner"), group(null, playerRow(phone, rec, draft, "partner", suggestions, reopen))); }
       body.append(sectionTitle(dbl() ? "Opponents" : "Opponent"));
       var rows = []; for (var i = 0; i < (dbl() ? 2 : 1); i++) rows.push(playerRow(phone, rec, draft, i, suggestions, reopen));
-      body.append(group(null, rows), footnote("First names or nicknames are enough — e.g. Alex. Names are saved with this match in your archive and its iCloud backup, and appear on your Apple Watch."));
+      body.append(group(null, rows), footnote(draft.recordedForOthers
+        ? "Opponents and partner are relative to the side you scored as “Me”. First names or nicknames are enough. Names are saved with this match in your archive and its iCloud backup, and appear on your Apple Watch."
+        : "First names or nicknames are enough — e.g. Alex. Names are saved with this match in your archive and its iCloud backup, and appear on your Apple Watch."));
       if (rec.endTime) {
         body.append(sectionTitle("Match Type"));
         var seg = h("div", "mi-seg"); [["singles", "Singles"], ["doubles", "Doubles"]].forEach(function (o) {
@@ -245,7 +260,8 @@
     var save = phone.button("Save", function () {
       draft.opponents = draft.opponents.filter(Boolean);
       var type = draft.type; delete draft.type;
-      var empty = !draft.opponents.length && !draft.partner && !draft.competition;
+      if (!draft.recordedForOthers) delete draft.recordedForOthers;
+      var empty = emptyTags(draft);
       phone.updateRecord(rec.id, function (r) { if (type && type !== r.matchType) { r.matchType = type; r.matchTypeRevision = Date.now(); } r.tags = empty ? undefined : draft; });
       phone.closeSheet();
     }, "");
@@ -373,10 +389,14 @@
     head.append(phone.icon(expanded() ? "chevronUp" : "chevronDown")); card.append(head);
     if (expanded()) {
       var comp = rec.tags && label(COMPETITIONS, rec.tags.competition), who = rec.tags && whoLine(rec.tags), h2h = headToHead(phone, rec);
-      var sub = [comp, h2h && "Head-to-head: " + h2h].filter(Boolean).join("\n");
-      card.append(row(phone, rec.matchType === "doubles" ? "people" : "person", who || comp || (rec.matchType === "doubles" ? "Add players & type" : "Add opponent & type"), who ? sub : (comp && h2h ? "Head-to-head: " + h2h : ""), function () { openEditor(phone, rec); }, !inArchive));
+      var mark = notMine(rec) ? "Recorded for someone else · not in your stats" : null;
+      var sub = [comp, mark, h2h && "Head-to-head: " + h2h].filter(Boolean).join("\n");
+      var title = who || comp || mark || (rec.matchType === "doubles" ? "Add players & type" : "Add opponent & type");
+      var subtitle = who ? sub : [comp ? mark : null, comp && h2h ? "Head-to-head: " + h2h : null].filter(Boolean).join("\n");
+      card.append(row(phone, rec.matchType === "doubles" ? "people" : "person", title, subtitle, function () { openEditor(phone, rec); }, !inArchive));
       card.append(row(phone, "note", note ? "Private note saved" : "Add private note", note ? "Private note · on this iPhone only" : "", function () { openNote(phone, rec); }, !inArchive, !note));
-      card.append(row(phone, "compare", "Compare with Previous Match", "", function () { openComparison(phone, rec); }));
+      // Someone else's match is never compared with the user's own.
+      if (!notMine(rec)) card.append(row(phone, "compare", "Compare with Previous Match", "", function () { openComparison(phone, rec); }));
       var target = convertible(rec);
       if (target) { var c = phone.button("Change to " + (target === "doubles" ? "Doubles" : "Singles"), function () { confirmConvert(phone, rec); }, "mi-convert"); c.disabled = !inArchive; c.dataset.testid = "convert-match-type"; card.append(c); }
     }
@@ -408,10 +428,12 @@
     return n || null;
   }
   function contextText(rec, focal) {
-    var t = rec.tags, note = focal !== "opponent" && noteConsent(rec) ? getNote(rec.id).trim() : "", me = recorderName();
+    // Never name the recorder as a player in a match they only scored.
+    var t = rec.tags, note = focal !== "opponent" && noteConsent(rec) ? getNote(rec.id).trim() : "", me = notMine(rec) ? null : recorderName();
     if (!t && !note && !me) return null;
     var lines = ["## Match Context"], comp = t && label(COMPETITIONS, t.competition);
     if (comp) lines.push("Competition: " + comp);
+    if (notMine(rec)) lines.push('Recorded for others: the person who recorded this match did not play in it. "Me" in the data below is the player or doubles pair they tracked, not the recorder, and no heart-rate, steps or calorie data is included because it would be the recorder\'s, not a player\'s.');
     if (me) lines.push(focal === "opponent" ? 'Your opponent (the recorder): "' + me + '"' : 'You (the recorder, "Me" in the data below): "' + me + '"');
     if (t && focal !== "opponent") {
       (t.opponents || []).forEach(function (p, i) {
@@ -425,7 +447,7 @@
   }
   // Reader-framed side names for the interactive page (MatchExportDetails.sideNames).
   function sideNames(rec, reader) {
-    var t = rec.tags || {}, me = recorderName();
+    var t = rec.tags || {}, me = notMine(rec) ? null : recorderName();
     if (!exportOptions.names || (!(t.opponents || []).length && !t.partner && !me)) return { reader: [], other: [] };
     var opp = (t.opponents || []).map(function (p) { return p.name; }), partner = t.partner ? [t.partner.name] : [];
     return reader === "me" ? { reader: [me || "Me"].concat(partner), other: opp.length ? opp : ["Opponent"] } : { reader: opp.length ? opp : ["Me"], other: [me || "Opponent"].concat(partner) };
@@ -476,7 +498,7 @@
       var next = JSON.parse(JSON.stringify(t));
       next.opponents = (next.opponents || []).map(visit).filter(Boolean);
       if (next.partner) next.partner = visit(next.partner) || null;
-      if (touched) phone.updateRecord(r.id, function (rec) { rec.tags = (!next.opponents.length && !next.partner && !next.competition) ? undefined : next; });
+      if (touched) phone.updateRecord(r.id, function (rec) { rec.tags = emptyTags(next) ? undefined : next; });
     });
   }
   function playerMatchCount(phone, who) { return phone.records().filter(function (r) { var t = r.tags; return t && (t.partner ? [t.partner] : []).concat(t.opponents || []).some(function (p) { return samePlayer(p, who); }); }); }
@@ -584,7 +606,7 @@
   function opponentEntries(phone) {
     var map = {};
     phone.records().forEach(function (r) {
-      var t = r.tags; if (!t) return;
+      var t = r.tags; if (!t || t.recordedForOthers) return;
       (t.opponents || []).forEach(function (p) {
         var k = pid(p); if (!clean(p.name)) return;
         var e = map[k] || (map[k] = { id: p.id, name: p.name, hand: p.hand, backhand: p.backhand, style: p.style, notes: p.notes || null, count: 0, last: 0 });
@@ -596,7 +618,7 @@
   function resultWord(r) { return r.iWon === true ? "Won" : r.iWon === false ? "Lost" : "Draw"; }
   function opponentSheet(phone, entry) {
     var body = h("div", "mi-page");
-    var matches = phone.records().filter(function (r) { return r.tags && (r.tags.opponents || []).some(function (p) { return samePlayer(p, entry); }); }).sort(window.DeuceMateChronology.newest);
+    var matches = phone.records().filter(function (r) { return r.tags && !r.tags.recordedForOthers && (r.tags.opponents || []).some(function (p) { return samePlayer(p, entry); }); }).sort(window.DeuceMateChronology.newest);
     var chips = [];
     if (label(HAND, entry.hand)) chips.push(label(HAND, entry.hand));
     if (label(BACK, entry.backhand)) chips.push(label(BACK, entry.backhand) + " backhand");
@@ -679,7 +701,7 @@
   window.DeuceMatePhoneMatchInfo = {
     opponentsSection: opponentsSection,
     contextText: contextText, webMeta: webMeta, shareSwitches: shareSwitches, exportOptions: exportOptions, playersSheet: playersSheet, roster: roster,
-    section: section, displayLine: displayLine, convertible: convertible, convertedTags: convertedTags,
+    section: section, displayLine: displayLine, notMine: notMine, convertible: convertible, convertedTags: convertedTags,
     playersDroppedConvertingToSingles: playersDroppedConvertingToSingles, getNote: getNote, setNote: setNote,
     headToHead: headToHead, previousMatch: previousMatch, key: key,
     opponentEntries: opponentEntries, playerKey: pid, competitions: COMPETITIONS,

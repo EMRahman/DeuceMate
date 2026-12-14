@@ -135,10 +135,12 @@ private struct OpponentDetailView: View {
     }
 
     /// Match history membership is based on the opposition tags only. A player
-    /// appearing as the partner must not make a match an opponent result.
+    /// appearing as the partner must not make a match an opponent result, and
+    /// neither does a match recorded for someone else.
     private var opponentMatches: [MatchRecord] {
         store.history
-            .filter { $0.tags?.opponents.contains(where: { $0.id == opponentID }) == true }
+            .filter { !$0.isRecordedForOthers
+                && $0.tags?.opponents.contains(where: { $0.id == opponentID }) == true }
             .sorted {
                 return MatchChronology.newestFirst($0, $1)
             }
@@ -314,6 +316,7 @@ private struct OpponentDetailView: View {
     private var hasIncompleteDoublesTags: Bool {
         store.history.contains { record in
             record.matchType == .doubles
+                && !record.isRecordedForOthers
                 && (record.tags?.opponents.contains { $0.id == opponentID } ?? false)
                 && Matchup(record: record) == nil
         }

@@ -4,6 +4,7 @@ import Foundation
 public enum OpponentDirectory {
     /// Opponents only. Names are resolved from the full roster so the latest
     /// known name is retained even when that revision names the player as a partner.
+    /// A match recorded for someone else makes nobody the recorder's opponent.
     public static func entries(
         from records: [MatchRecord],
         forgotten: ForgottenPlayerLedger = ForgottenPlayerLedger()
@@ -12,7 +13,7 @@ public enum OpponentDirectory {
             PlayerRoster.entries(from: records, forgotten: forgotten).map { ($0.id, $0) })
         var appearances: [UUID: (count: Int, lastPlayed: Date)] = [:]
         for record in records {
-            guard let tags = record.tags else { continue }
+            guard let tags = record.tags, !tags.recordedForOthers else { continue }
             for id in Set(tags.opponents.map(\.id)) where !forgotten.contains(id) {
                 if let current = appearances[id] {
                     appearances[id] = (current.count + 1, max(current.lastPlayed, MatchChronology.activityDate(record)))

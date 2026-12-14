@@ -103,7 +103,8 @@
         return out;
       }, {}) };
   }
-  function samples(records) { return records.map(sample).filter(Boolean).sort(function (a, b) { return window.DeuceMateChronology.oldest(a.record, b.record); }); }
+  // MatchTrendSample.init?(record:): a match recorded for someone else is never the user's trend.
+  function samples(records) { return records.filter(function (r) { return !(r.tags && r.tags.recordedForOthers); }).map(sample).filter(Boolean).sort(function (a, b) { return window.DeuceMateChronology.oldest(a.record, b.record); }); }
   // Native TrendFilter.competitionType / opponentID: tags only; doubles match on either opponent.
   function opponentKey(p) { var M = window.DeuceMatePhoneMatchInfo; return M && M.playerKey ? M.playerKey(p) : String(p && p.id || ""); }
   function opponentList(records) { var M = window.DeuceMatePhoneMatchInfo; return M && M.opponentEntries ? M.opponentEntries({ records: function () { return records; } }) : []; }

@@ -23,7 +23,8 @@
   function quoted(text) { return String(text).split("\n").map(function (l) { return "> " + l; }).join("\n"); }
 
   // MARK: evidence (GamePlanEligibility / GamePlanSelection)
-  function opposes(r, entry) { return !!(r.tags && (r.tags.opponents || []).some(function (p) { return M().samePlayer(p, entry); })); }
+  // GamePlanEligibility: a match recorded for someone else is never evidence.
+  function opposes(r, entry) { return !!(r.tags && !r.tags.recordedForOthers && (r.tags.opponents || []).some(function (p) { return M().samePlayer(p, entry); })); }
   function allAgainst(phone, entry) { return phone.records().filter(function (r) { return opposes(r, entry); }); }
   function candidates(phone, entry, state) {
     return allAgainst(phone, entry).filter(function (r) { return r.matchType !== "doubles" && (state.includeInProgress || r.endTime || r.id === state.finishingID); })

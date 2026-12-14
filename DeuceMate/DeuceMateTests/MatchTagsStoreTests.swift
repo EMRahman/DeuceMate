@@ -102,6 +102,33 @@ struct MatchTagsStoreTests {
         #expect(reloaded?.endTime == match.endTime)
     }
 
+    /// Toggling only "Recorded for someone else" is a real edit: it must be
+    /// stamped, saved and survive a relaunch, and Clear Details removes it.
+    @Test func recordedForOthersAloneIsSavedAndCleared() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let alex = TaggedPlayer(name: "Alex")
+        let match = completed(tags: MatchTags(opponents: [alex], updatedAt: Self.base))
+        let store = fixture.makeStore()
+        store.saveHistory([match])
+
+        var flagged = draft(opponents: [alex])
+        flagged.recordedForOthers = true
+        let saved = try store.updateMatchDetails(id: match.id, matchType: nil, tags: flagged)
+
+        #expect(saved.isRecordedForOthers)
+        #expect(saved.tags?.updatedAt ?? .distantPast > Self.base)
+        let reloaded = try #require(fixture.makeStore().loadHistory().first)
+        #expect(reloaded.isRecordedForOthers)
+        #expect(reloaded.tags?.displayLine == "vs Alex · Recorded for others")
+        #expect(reloaded.setScores == match.setScores)
+
+        try store.updateTags(id: match.id, tags: MatchTags(competitionTypeRaw: nil, updatedAt: Date()))
+        let cleared = try #require(fixture.makeStore().loadHistory().first)
+        #expect(!cleared.isRecordedForOthers)
+        #expect(cleared.tags?.isEmpty == true)
+    }
+
     @Test func editingAnInProgressMatchNeverCompletesItOrChangesTheScore() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }

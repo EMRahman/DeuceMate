@@ -628,7 +628,9 @@
       if (insights.length) wrap.append(nativeSection(coachTitle, insightRows(insights.slice(0, 3), "tennis")));
       else if (categorized.length > 0 && categorized.length < 20) wrap.append(nativeSection(coachTitle, phone.note("Track " + (20 - categorized.length) + " more points to unlock coaching insights.")));
       var settings = phone.settings || {}, year = new Date().getFullYear(), birth = Number(settings.birthYear || 0), age = year - birth, override = !!settings.override && settings.overrideBpm >= 120 && settings.overrideBpm <= 220, maxHR = override ? Number(settings.overrideBpm) : birth > 1900 && age >= 5 && age <= 100 ? 220 - age : 190;
-      var pulse = pulseSection(scoped, maxHR); if (pulse) wrap.append(pulse);
+      // Pulse Coach ties the recorder's heart rate to points they played; hidden
+      // for a match recorded for someone else (MatchDetailView).
+      var pulse = record.tags && record.tags.recordedForOthers ? null : pulseSection(scoped, maxHR); if (pulse) wrap.append(pulse);
       function comparisons(title, rows) { var body = el("div", "pr-comparisons"); rows.forEach(function (r) { body.append(r); }); wrap.append(nativeSection(title, body, true)); }
       function ratioRow(label, mn, md, on, od, sub) { return splitRow(label, mn, md, on, od, false, sub); }
       if (categorized.length) {

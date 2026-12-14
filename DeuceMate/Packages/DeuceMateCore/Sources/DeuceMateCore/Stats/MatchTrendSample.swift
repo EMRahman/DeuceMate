@@ -331,10 +331,12 @@ public struct MatchTrendSample: Equatable, Sendable, Identifiable {
     }
 
     /// `nil` when the match is ineligible (§3.5): a format that disables
-    /// point tracking, or too few categorized points so far. In-progress
-    /// matches ARE eligible once they clear the categorized-points
+    /// point tracking, too few categorized points so far, or a match recorded
+    /// for someone else (the recorder didn't play, so it isn't their trend).
+    /// In-progress matches ARE eligible once they clear the categorized-points
     /// threshold — their stats simply reflect the match as scored so far.
     public init?(record: MatchRecord) {
+        guard !record.isRecordedForOthers else { return nil }
         guard !record.matchFormat.config.disablesPointTracking else { return nil }
 
         let summary = MatchStatsSummary(stats: record.stats, focal: .me,

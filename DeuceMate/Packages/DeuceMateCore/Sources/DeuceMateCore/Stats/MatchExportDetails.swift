@@ -52,6 +52,11 @@ public struct MatchExportDetails: Equatable, Sendable {
     public let note: String?
     public let includesNames: Bool
     public let includesNotes: Bool
+    /// The recorder scored this match for someone else and did not play
+    /// (`MatchTags.recordedForOthers`). Carries no name. When set,
+    /// `recorderName` is always `nil` — the recorder is never put on a side
+    /// they didn't play on — and every report says who "Me" is instead.
+    public let isRecordedForOthers: Bool
 
     // MARK: - Construction
 
@@ -77,7 +82,8 @@ public struct MatchExportDetails: Equatable, Sendable {
         headToHeadOpponentSide: String?,
         note: String?,
         includesNames: Bool,
-        includesNotes: Bool
+        includesNotes: Bool,
+        isRecordedForOthers: Bool = false
     ) {
         self.matchType = matchType
         self.competition = competition
@@ -93,6 +99,7 @@ public struct MatchExportDetails: Equatable, Sendable {
         self.note = note
         self.includesNames = includesNames
         self.includesNotes = includesNotes
+        self.isRecordedForOthers = isRecordedForOthers
     }
 
     /// Builds the export context for `record`.
@@ -123,7 +130,11 @@ public struct MatchExportDetails: Equatable, Sendable {
         self.partnerProfile = tags?.partner?.profileSummary
         self.opponentNames = includeNames ? opponents.map(\.name) : []
         self.partnerName = includeNames ? tags?.partner?.name : nil
-        self.recorderName = includeNames ? Self.sanitizedRecorderName(recorderName) : nil
+        // The recorder's name labels the "Me" seat, which in a match recorded
+        // for someone else belongs to another player — so it is never carried.
+        self.isRecordedForOthers = record.isRecordedForOthers
+        self.recorderName = (includeNames && !record.isRecordedForOthers)
+            ? Self.sanitizedRecorderName(recorderName) : nil
         // Same visibility rule as the on-screen Match Info line: nothing until
         // there is at least one completed result, so the AI scope equals the
         // screen's.
@@ -140,7 +151,7 @@ public struct MatchExportDetails: Equatable, Sendable {
 
     public var isEmpty: Bool {
         competitionLabel == nil && taggedOpponentCount == 0 && !hasTaggedPartner
-            && recorderName == nil && headToHead == nil && note == nil
+            && recorderName == nil && headToHead == nil && note == nil && !isRecordedForOthers
     }
 
     /// The "Your name" setting as exports may carry it: the same sanitizer as
@@ -168,6 +179,7 @@ public struct MatchExportDetails: Equatable, Sendable {
     public func overviewRows(for focal: Player) -> [(label: String, value: String)] {
         var rows: [(String, String)] = []
         if let competitionLabel { rows.append(("Competition:", competitionLabel)) }
+        if isRecordedForOthers { rows.append(("Recorded for:", Self.recordedForOthersSummary)) }
         switch focal {
         case .me:
             if let recorderName { rows.append(("Player:", recorderName)) }
@@ -204,6 +216,9 @@ public struct MatchExportDetails: Equatable, Sendable {
         }
         lines.append("- Match type: \(matchType == .doubles ? "Doubles" : "Singles")")
 
+        if isRecordedForOthers {
+            lines.append("- Recorded for others: " + Self.recordedForOthersAIExplanation)
+        }
         if let who = aiPeopleLines(focal: focal) { lines.append(contentsOf: who) }
 
         if let h2h = (focal == .me ? headToHead : headToHeadOpponentSide) {
@@ -214,7 +229,7 @@ public struct MatchExportDetails: Equatable, Sendable {
         }
         // Nothing beyond the always-present match type: stay out of the prompt.
         let hasSubstance = competitionLabel != nil || hasPeople || recorderName != nil
-            || headToHead != nil || note != nil
+            || headToHead != nil || note != nil || isRecordedForOthers
         guard hasSubstance else { return nil }
 
         var section = "## Match Context\n" + lines.joined(separator: "\n")
@@ -339,6 +354,19 @@ public struct MatchExportDetails: Equatable, Sendable {
             return (mine, theirs)
         }
     }
+
+    // MARK: - Recorded for others
+
+    /// The overview row value ("Recorded for: …") in the text reports.
+    public static let recordedForOthersSummary =
+        "Other players — the person who recorded this match didn't play in it"
+
+    /// The AI context line: who "Me" is when the recorder didn't play, and why
+    /// there is no Health data.
+    public static let recordedForOthersAIExplanation =
+        "the person who recorded this match did not play in it. \"Me\" in the data below is the "
+        + "player or doubles pair they tracked, not the recorder, and no heart-rate, steps or "
+        + "calorie data is included because it would be the recorder's, not a player's."
 
     // MARK: - Helpers
 

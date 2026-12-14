@@ -28,23 +28,28 @@ public enum PreviousMatchBaseline {
         case sameType(MatchRecord)
         /// No earlier completed match of this type exists.
         case noHistory
+        /// The current match was recorded for someone else: the recorder did
+        /// not play in it, so there is nothing of theirs to compare it with.
+        case recordedForOthers
 
         /// The record to compare against, when one was chosen automatically.
         public var baseline: MatchRecord? {
             switch self {
             case .rematch(let record, _), .sameType(let record): return record
-            case .noRematch, .noHistory: return nil
+            case .noRematch, .noHistory, .recordedForOthers: return nil
             }
         }
     }
 
     /// Chooses the default baseline for `current` from `records` (the whole
     /// archive; `current` itself is excluded by id). Only completed records
-    /// strictly earlier than `current` — by result/activity date, then id — qualify.
+    /// strictly earlier than `current` — by result/activity date, then id — qualify,
+    /// and never a match recorded for someone else.
     public static func select(for current: MatchRecord, in records: [MatchRecord]) -> Selection {
+        guard !current.isRecordedForOthers else { return .recordedForOthers }
         let earlierCompleted = records
             .filter { $0.id != current.id && !$0.isInProgress && $0.matchType == current.matchType
-                && isOrderedBefore($0, current) }
+                && !$0.isRecordedForOthers && isOrderedBefore($0, current) }
             .sorted(by: MatchChronology.newestFirst)   // newest first
 
         if let matchup = Matchup(record: current) {
@@ -61,15 +66,17 @@ public enum PreviousMatchBaseline {
 
     /// "Choose another match": every other record of the same singles/doubles
     /// type, newest first. Completed only by default; `includeInProgress`
-    /// adds in-progress records, which the UI must label as partial.
+    /// adds in-progress records, which the UI must label as partial. Matches
+    /// recorded for someone else are never offered, and offer nothing.
     public static func pickerCandidates(
         for current: MatchRecord,
         in records: [MatchRecord],
         includeInProgress: Bool = false
     ) -> [MatchRecord] {
-        records
+        guard !current.isRecordedForOthers else { return [] }
+        return records
             .filter { $0.id != current.id && $0.matchType == current.matchType
-                && (includeInProgress || !$0.isInProgress) }
+                && !$0.isRecordedForOthers && (includeInProgress || !$0.isInProgress) }
             .sorted(by: MatchChronology.newestFirst)
     }
 

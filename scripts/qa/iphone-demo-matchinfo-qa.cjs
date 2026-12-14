@@ -116,6 +116,47 @@ const path = require("path"), { pathToFileURL } = require("url"), assert = requi
   await ph.locator('button.mi-info[aria-label^="Manage"]').first().click();
   await ph.getByText("Playing Style").waitFor(); await page.waitForTimeout(300);
   assert.equal(await ph.getByText("Competition Type").count(), 0, "opening a profile from the picker must not reopen the editor");
+  // "Recorded for someone else" (MatchTags.recordedForOthers): toggled in the
+  // editor, captioned, and left out of every cross-match "my stats" view.
+  for (let i = 0; i < 5 && await ph.locator("dialog.phone-dialog[open]").count(); i++) {
+    await page.evaluate(() => window.DeuceMatePhone.closeSheet()); await page.waitForTimeout(350);
+  }
+  const mineID = await page.evaluate(() => {
+    const P = window.DeuceMatePhone, r = P.records().find(x => x.endTime && x.matchType === "singles" && x.tags && (x.tags.opponents || []).length === 1 && (x.stats || []).length >= 20);
+    P.navigate("detail", r); return r.id;
+  });
+  const before = await page.evaluate(id => {
+    const P = window.DeuceMatePhone, r = P.records().find(x => x.id === id), M = window.DeuceMatePhoneMatchInfo;
+    return { inTrends: window.DeuceMatePhoneTrends.samples(P.records()).some(s => s.record.id === id), opponent: r.tags.opponents[0] };
+  }, mineID);
+  { const d = ph.locator("button.mi-disclosure").first(); if ((await d.getAttribute("aria-expanded")) !== "true") await d.click(); }
+  await ph.locator("section.mi-section button.mi-row").first().click();
+  await ph.getByText("Competition Type").first().waitFor();
+  await ph.locator('[data-testid="recorded-for-others-toggle"]').check();
+  await page.screenshot({ path: "/tmp/mi-for-others-editor.png" });
+  await ph.getByRole("button", { name: "Save", exact: true }).click();
+  const forOthers = await page.evaluate(([id, opp]) => {
+    const P = window.DeuceMatePhone, M = window.DeuceMatePhoneMatchInfo, r = P.records().find(x => x.id === id);
+    const model = window.DeuceMatePhoneReports.exportModel(r, r.stats || [], "me");
+    return {
+      flag: r.tags.recordedForOthers, line: M.displayLine(r.tags), key: M.key(r), prev: M.previousMatch(P, r),
+      inTrends: window.DeuceMatePhoneTrends.samples(P.records()).some(s => s.record.id === id),
+      opponentMatches: (M.opponentEntries(P).find(e => M.samePlayer(e, opp)) || { count: 0 }).count,
+      othersAgainst: P.records().filter(x => x.id !== id && !M.notMine(x) && x.tags && (x.tags.opponents || []).some(p => M.samePlayer(p, opp))).length,
+      exportHR: model.points.some(p => p.heartRateBPM != null || p.stepsCumulative != null) || !!model.hr || !!model.meta.totals.steps,
+      context: M.contextText(r, "me") || ""
+    };
+  }, [mineID, before.opponent]);
+  console.log("recorded for others", JSON.stringify(Object.assign({}, forOthers, { context: forOthers.context.slice(0, 80) })));
+  assert.equal(forOthers.flag, true);
+  assert(/Recorded for others$/.test(forOthers.line), "caption ends with the marker");
+  assert.equal(forOthers.key, null, "no head-to-head identity");
+  assert.equal(forOthers.prev, null, "no previous-match comparison");
+  assert.equal(forOthers.inTrends, false, "left out of Trends");
+  assert.equal(forOthers.opponentMatches, forOthers.othersAgainst, "opponent directory counts only the user's own matches");
+  assert.equal(forOthers.exportHR, false, "exports leave out the recorder's Health data");
+  assert(/Recorded for others: /.test(forOthers.context), "AI context explains who Me is");
+  assert.equal(await ph.getByRole("button", { name: /Compare with Previous Match/ }).count(), 0, "compare row hidden");
   console.log("errors", errors);
   assert.equal(errors.length, 0); await b.close(); console.log("MI QA PASS");
   await watchQA();

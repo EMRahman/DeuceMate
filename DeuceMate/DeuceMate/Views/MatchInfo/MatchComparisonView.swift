@@ -59,17 +59,21 @@ struct MatchComparisonView: View {
     private func content(current: MatchRecord, history: [MatchRecord]) -> some View {
         let selection = PreviousMatchBaseline.select(for: current, in: history)
         // A chosen baseline that was deleted falls back to the automatic one.
-        let chosen = chosenBaselineID.flatMap { id in history.first { $0.id == id && id != currentID } }
+        // A match recorded for someone else is never compared with the user's own.
+        let chosen = current.isRecordedForOthers ? nil
+            : chosenBaselineID.flatMap { id in history.first { $0.id == id && id != currentID } }
         let baseline = chosen ?? selection.baseline
         List {
             Section {
                 baselineExplanation(selection: selection, isManual: chosen != nil, current: current)
-                Button {
-                    showPicker = true
-                } label: {
-                    Label("Choose Another Match", systemImage: "list.bullet")
+                if !current.isRecordedForOthers {
+                    Button {
+                        showPicker = true
+                    } label: {
+                        Label("Choose Another Match", systemImage: "list.bullet")
+                    }
+                    .accessibilityIdentifier("choose-another-match")
                 }
-                .accessibilityIdentifier("choose-another-match")
             }
 
             if let baseline {
@@ -122,6 +126,12 @@ struct MatchComparisonView: View {
                     Text("No earlier completed \(typeLabel) match")
                         .font(.headline)
                     Text("Once you finish another \(typeLabel) match it can be compared here. You can still choose an in-progress match.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                case .recordedForOthers:
+                    Text("Recorded for someone else")
+                        .font(.headline)
+                    Text("You didn't play in this match, so it isn't compared with your matches.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

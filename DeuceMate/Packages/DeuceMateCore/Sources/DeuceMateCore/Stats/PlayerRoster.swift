@@ -57,8 +57,10 @@ public struct Matchup: Hashable, Sendable {
     /// The record's complete identity, or `nil` when it is incomplete
     /// (untagged, singles without exactly one opponent, doubles without two
     /// opponents and a partner). An incomplete identity never claims a rematch.
+    /// A match recorded for someone else has no identity either: its tagged
+    /// players were never the recorder's opponents or partner.
     public init?(record: MatchRecord) {
-        guard let tags = record.tags else { return nil }
+        guard let tags = record.tags, !tags.recordedForOthers else { return nil }
         let opponents = Set(tags.opponents.map(\.id))
         switch record.matchType {
         case .singles:
@@ -416,7 +418,8 @@ public enum HeadToHead {
 
     /// Wins / losses / draws vs `playerID` **as an opponent** across completed
     /// matches of `matchType` (singles and doubles are never pooled), excluding
-    /// the match `excluding`. Partner appearances never count as opposition.
+    /// the match `excluding`. Partner appearances never count as opposition,
+    /// and neither does a match recorded for someone else.
     public static func record(
         vs playerID: UUID,
         in records: [MatchRecord],
@@ -451,6 +454,7 @@ public enum HeadToHead {
 
     private static func tally(_ candidates: [MatchRecord]) -> HeadToHeadRecord {
         let completed = candidates
+            .filter { !$0.isRecordedForOthers }
             .compactMap { record in MatchResult(record: record).map { (record, $0) } }
             .sorted { a, b in
                 MatchChronology.newestFirst(a.0, b.0)

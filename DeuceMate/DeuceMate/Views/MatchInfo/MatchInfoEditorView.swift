@@ -1,5 +1,6 @@
-// MatchInfoEditorView.swift — the "Match Info" editor sheet: Competition Type,
-// then opponent(s) and, for doubles, a partner picked from the roster.
+// MatchInfoEditorView.swift — the "Match Info" editor sheet: Recorded for
+// someone else, Competition Type, then opponent(s) and, for doubles, a partner
+// picked from the roster.
 //
 // Saving goes through `PhoneStatsStore.updateTags`, which stamps the draft
 // against the stored revision and merges it with `mergingTags` — the score and
@@ -19,6 +20,8 @@ struct MatchInfoEditorView: View {
     @State private var competition: CompetitionType?
     /// Keeps an unknown future competition raw value when the user leaves it alone.
     @State private var unknownCompetitionRaw: String?
+    /// The recorder didn't play: leave this match out of their own stats.
+    @State private var recordedForOthers: Bool
     @State private var partner: TaggedPlayer?
     @State private var opponents: [TaggedPlayer?]
     @State private var selectedMatchType: MatchType
@@ -64,9 +67,11 @@ struct MatchInfoEditorView: View {
                 opponents: Array($0.opponents.prefix(opponentCount)),
                 partner: record.matchType == .doubles ? $0.partner : nil,
                 competitionTypeRaw: $0.competitionTypeRaw,
+                recordedForOthers: $0.recordedForOthers,
                 updatedAt: $0.updatedAt
             )
         })
+        _recordedForOthers = State(initialValue: tags?.recordedForOthers ?? false)
         _competition = State(initialValue: tags?.competitionType)
         _unknownCompetitionRaw = State(initialValue: tags?.competitionType == nil ? tags?.competitionTypeRaw : nil)
         var initial: [TaggedPlayer?] = [nil, nil]
@@ -87,6 +92,7 @@ struct MatchInfoEditorView: View {
             opponents: Array(opponents.prefix(isDoubles ? 2 : 1)).compactMap { $0 },
             partner: isDoubles ? partner : nil,
             competitionTypeRaw: competition?.rawValue ?? unknownCompetitionRaw,
+            recordedForOthers: recordedForOthers,
             updatedAt: Date()
         )
     }
@@ -106,6 +112,7 @@ struct MatchInfoEditorView: View {
         return current.opponents != stored.opponents
             || current.partner != stored.partner
             || current.competitionTypeRaw != stored.competitionTypeRaw
+            || current.recordedForOthers != stored.recordedForOthers
     }
 
     private var droppedDraftPlayers: [TaggedPlayer] {
@@ -133,6 +140,7 @@ struct MatchInfoEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
+                recordedForOthersSection
                 competitionSection
                 if isDoubles {
                     Section {
@@ -152,7 +160,11 @@ struct MatchInfoEditorView: View {
                 } header: {
                     Text(isDoubles ? "Opponents" : "Opponent")
                 } footer: {
-                    Text("First names or nicknames are enough — e.g. Alex. Names are saved with this match in your archive and its iCloud backup, and appear on your Apple Watch.")
+                    if recordedForOthers {
+                        Text("Opponents and partner are relative to the side you scored as “Me”. First names or nicknames are enough. Names are saved with this match in your archive and its iCloud backup, and appear on your Apple Watch.")
+                    } else {
+                        Text("First names or nicknames are enough — e.g. Alex. Names are saved with this match in your archive and its iCloud backup, and appear on your Apple Watch.")
+                    }
                 }
 
                 if !record.isInProgress {
@@ -177,7 +189,7 @@ struct MatchInfoEditorView: View {
                         }
                         .accessibilityIdentifier("clear-match-details")
                     } footer: {
-                        Text("Removes the opponent, partner and competition type from this match only. The score and any private note are kept.")
+                        Text("Removes the opponent, partner, competition type and “Recorded for someone else” from this match only. The score and any private note are kept.")
                     }
                 }
             }
@@ -222,7 +234,7 @@ struct MatchInfoEditorView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("The opponent, partner and competition type are removed from this match on iPhone and, when it holds the match, Apple Watch.")
+                Text("The opponent, partner, competition type and “Recorded for someone else” are removed from this match on iPhone and, when it holds the match, Apple Watch.")
             }
             .alert(
                 "Couldn't Save",
@@ -252,6 +264,17 @@ struct MatchInfoEditorView: View {
         }
         .onReceive(store.$forgottenPlayers) { forgotten in
             reconcileWithStore(history: store.history, forgotten: forgotten)
+        }
+    }
+
+    // MARK: - Recorded for someone else
+
+    private var recordedForOthersSection: some View {
+        Section {
+            Toggle("Recorded for someone else", isOn: $recordedForOthers)
+                .accessibilityIdentifier("recorded-for-others-toggle")
+        } footer: {
+            Text("Turn on if you scored this match for other players and didn't play in it. It stays in your archive with its full report, but is left out of your Trends, head-to-head records, match comparisons and Game Plans, and its shared reports leave out your heart rate, steps and calories.")
         }
     }
 
@@ -480,6 +503,7 @@ struct MatchInfoEditorView: View {
                 opponents: reconciledOriginal.opponents.compactMap { $0 },
                 partner: record.matchType == .doubles ? reconciledOriginal.partner : nil,
                 competitionTypeRaw: original.competitionTypeRaw,
+                recordedForOthers: original.recordedForOthers,
                 updatedAt: original.updatedAt,
                 revisionID: original.revisionID
             ).sanitized()

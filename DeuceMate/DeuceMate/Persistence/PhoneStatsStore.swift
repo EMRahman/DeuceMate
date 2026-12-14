@@ -399,6 +399,7 @@ final class PhoneStatsStore: ObservableObject, StatsStoring {
                 return existingClean.opponents != normalizedDraft.opponents
                     || existingClean.partner != normalizedDraft.partner
                     || existingClean.competitionTypeRaw != normalizedDraft.competitionTypeRaw
+                    || existingClean.recordedForOthers != normalizedDraft.recordedForOthers
             }()
             if tagsContentChanged {
                 let stamped = normalizedDraft.isEmpty

@@ -216,6 +216,8 @@ public enum GamePlanEligibility {
         var inProgress: [MatchRecord] = []
         var untagged = 0
         for record in records where seen.insert(record.id).inserted {
+            // Not the player's own match: never evidence, never "untagged singles".
+            if record.isRecordedForOthers { continue }
             let opponents = record.tags?.opponents ?? []
             if record.matchType == .singles && opponents.isEmpty {
                 untagged += 1

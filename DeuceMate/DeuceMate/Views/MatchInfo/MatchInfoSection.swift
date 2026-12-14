@@ -53,12 +53,15 @@ struct MatchInfoSection: View {
             if isExpanded {
                 matchInfoRow
                 notesRow
-                NavigationLink {
-                    MatchComparisonView(currentID: record.id)
-                } label: {
-                    Label("Compare with Previous Match", systemImage: "arrow.left.arrow.right")
+                // Someone else's match is never compared with the user's own.
+                if !record.isRecordedForOthers {
+                    NavigationLink {
+                        MatchComparisonView(currentID: record.id)
+                    } label: {
+                        Label("Compare with Previous Match", systemImage: "arrow.left.arrow.right")
+                    }
+                    .accessibilityIdentifier("compare-previous-match")
                 }
-                .accessibilityIdentifier("compare-previous-match")
             }
         } header: {
             Text("Match Info")
@@ -91,6 +94,13 @@ struct MatchInfoSection: View {
                             Text(competition.displayLabel)
                                 .font(whoLine == nil ? .body : .subheadline)
                                 .foregroundStyle(whoLine == nil ? .primary : .secondary)
+                        }
+                        if record.isRecordedForOthers {
+                            let isFirstLine = whoLine == nil && record.tags?.competitionType == nil
+                            Text("Recorded for someone else · not in your stats")
+                                .font(isFirstLine ? .body : .subheadline)
+                                .foregroundStyle(isFirstLine ? .primary : .secondary)
+                                .accessibilityIdentifier("recorded-for-others-line")
                         }
                         if let headToHead = headToHeadLine {
                             Text(headToHead)
@@ -152,10 +162,12 @@ struct MatchInfoSection: View {
         .accessibilityIdentifier("match-notes-row")
     }
 
-    /// "With Sam vs Alex & Jo" — the shared caption without the competition.
+    /// "With Sam vs Alex & Jo" — the shared caption without the competition
+    /// or the recorded-for-others marker (each has its own line).
     private var whoLine: String? {
         guard var tags = record.tags else { return nil }
         tags.competitionTypeRaw = nil
+        tags.recordedForOthers = false
         return tags.displayLine
     }
 

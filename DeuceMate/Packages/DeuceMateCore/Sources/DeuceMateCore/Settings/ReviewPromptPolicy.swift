@@ -51,7 +51,9 @@ public enum ReviewPromptPolicy {
         guard record.stats.contains(where: { $0.outcome != .uncategorized }) else { return false }
         guard reportAttention >= minimumReportAttention else { return false }
         guard completedMatchCount >= minimumCompletedMatches else { return false }
-        guard record.iWon == true || completedMatchCount >= completedMatchesForAnyResult else { return false }
+        // A win recorded for someone else isn't the user's win.
+        let recorderWon = record.iWon == true && !record.isRecordedForOthers
+        guard recorderWon || completedMatchCount >= completedMatchesForAnyResult else { return false }
 
         if history.lastRequestVersion == appVersion { return false }
         if let last = history.lastRequestDate {
