@@ -8,7 +8,7 @@
 // field or enum case gets a NEW match appended at the end (and the expected
 // count raised); the JSON already here stays exactly as written.
 //
-// The eight fictional matches together use every case of every persisted enum
+// The nine fictional matches together use every case of every persisted enum
 // (`MatchFormat`, `MatchType`, `Player`, `DoublesServer`, `PointOutcome`,
 // `EndingShot`), plus tags with playing profiles, a match-type revision, a
 // resume event, a parked checkpoint and the Health fields. A deleted or renamed
@@ -44,7 +44,7 @@ final class ArchiveGoldenFileTests: XCTestCase {
     // MARK: - Assertions
 
     private func assertGoldenRecords(_ records: [MatchRecord], file: StaticString = #filePath, line: UInt = #line) throws {
-        XCTAssertEqual(records.count, 8, file: file, line: line)
+        XCTAssertEqual(records.count, 9, file: file, line: line)
         let byID = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) })
         func match(_ n: Int) throws -> MatchRecord { try XCTUnwrap(byID[Self.uuid(n)], file: file, line: line) }
         let points = records.flatMap(\.stats)
@@ -84,6 +84,9 @@ final class ArchiveGoldenFileTests: XCTestCase {
         XCTAssertEqual(points8.matchFormat, .perpetualPoints, file: file, line: line)
         XCTAssertEqual(points8.currentPointsMe, 11, file: file, line: line)
         XCTAssertEqual(points8.checkpointRevision, 21, file: file, line: line)
+
+        XCTAssertNil(parked.stats.first?.doublesOutcomePlayer, file: file, line: line)
+        XCTAssertEqual(try match(9).stats.first?.doublesOutcomePlayer, .partner, file: file, line: line)
 
         // Dates keep their numeric (seconds since 2001) encoding.
         XCTAssertEqual(standard.startTime, Date(timeIntervalSinceReferenceDate: 784_000_000), file: file, line: line)
@@ -131,7 +134,8 @@ final class ArchiveGoldenFileTests: XCTestCase {
 {"checkpointRevision":0,"currentPointsMe":0,"currentPointsOpponent":0,"doublesServer":"me","doublesServiceIndex":0,"doublesServiceOrder":["me","opponentS1","partner","opponentS2"],"endTime":784346800,"gameCount":0,"iWon":true,"id":"00000000-0000-4000-8000-000000000005","isOnSecondServe":false,"matchElapsedSeconds":0,"matchFormat":"quick4Games","matchType":"doubles","momentumEnabled":true,"pointCountInTiebreak":0,"recentPoints":[],"resumeEvents":[],"setElapsedSeconds":{},"setScores":[{"gamesMe":3,"gamesOpponent":2,"id":"00000000-0000-4000-8000-000000000501","isTieBreak":false,"tieBreakPointsMe":0,"tieBreakPointsOpponent":0}],"startTime":784345600,"stats":[{"id":"00000000-0000-4000-8000-000000000511","isBreakPoint":false,"isSecondServe":false,"outcome":"uncategorized","server":"opponent","setIndex":0,"timestamp":784345700,"winner":"me"}],"tiebreakStartDoublesIndex":0},
 {"checkpointRevision":0,"currentPointsMe":0,"currentPointsOpponent":0,"doublesServer":"opponentS1","doublesServiceIndex":1,"doublesServiceOrder":["opponentS1","me","opponentS2","partner"],"endTime":784434000,"gameCount":0,"iWon":true,"id":"00000000-0000-4000-8000-000000000006","isOnSecondServe":false,"matchElapsedSeconds":0,"matchFormat":"shortSets","matchType":"doubles","momentumEnabled":true,"pointCountInTiebreak":0,"recentPoints":[],"resumeEvents":[],"setElapsedSeconds":{},"setScores":[{"gamesMe":5,"gamesOpponent":3,"id":"00000000-0000-4000-8000-000000000601","isTieBreak":false,"tieBreakPointsMe":0,"tieBreakPointsOpponent":0}],"startTime":784432000,"stats":[{"endingShot":"return","id":"00000000-0000-4000-8000-000000000611","isBreakPoint":false,"isSecondServe":false,"outcome":"forcedError","server":"opponent","setIndex":0,"timestamp":784432100,"winner":"opponent"}],"tiebreakStartDoublesIndex":0},
 {"checkpointRevision":0,"currentPointsMe":0,"currentPointsOpponent":0,"doublesServer":"opponentS2","doublesServiceIndex":3,"doublesServiceOrder":["partner","opponentS2","me","opponentS1"],"endTime":784519600,"gameCount":0,"iWon":true,"id":"00000000-0000-4000-8000-000000000007","isOnSecondServe":false,"matchElapsedSeconds":0,"matchFormat":"fast4","matchType":"doubles","momentumEnabled":false,"pointCountInTiebreak":0,"recentPoints":[],"resumeEvents":[],"setElapsedSeconds":{},"setScores":[{"gamesMe":4,"gamesOpponent":1,"id":"00000000-0000-4000-8000-000000000701","isTieBreak":false,"tieBreakPointsMe":0,"tieBreakPointsOpponent":0}],"startTime":784518400,"stats":[{"endingShot":"servePlusOne","id":"00000000-0000-4000-8000-000000000711","isBreakPoint":false,"isSecondServe":false,"outcome":"unforcedError","server":"me","setIndex":0,"timestamp":784518500,"winner":"opponent"}],"tiebreakStartDoublesIndex":0},
-{"checkpointRevision":21,"currentPointsMe":11,"currentPointsOpponent":9,"currentServer":"me","doublesServiceIndex":0,"doublesServiceOrder":[],"gameCount":0,"id":"00000000-0000-4000-8000-000000000008","isOnSecondServe":false,"matchElapsedSeconds":0,"matchFormat":"perpetualPoints","matchType":"singles","momentumEnabled":true,"pointCountInTiebreak":0,"recentPoints":[],"resumeEvents":[],"setElapsedSeconds":{},"setScores":[],"startTime":784604800,"stats":[{"id":"00000000-0000-4000-8000-000000000811","isBreakPoint":false,"isSecondServe":false,"outcome":"uncategorized","server":"me","setIndex":0,"timestamp":784604900,"winner":"opponent"}],"tiebreakStartDoublesIndex":0}
+{"checkpointRevision":21,"currentPointsMe":11,"currentPointsOpponent":9,"currentServer":"me","doublesServiceIndex":0,"doublesServiceOrder":[],"gameCount":0,"id":"00000000-0000-4000-8000-000000000008","isOnSecondServe":false,"matchElapsedSeconds":0,"matchFormat":"perpetualPoints","matchType":"singles","momentumEnabled":true,"pointCountInTiebreak":0,"recentPoints":[],"resumeEvents":[],"setElapsedSeconds":{},"setScores":[],"startTime":784604800,"stats":[{"id":"00000000-0000-4000-8000-000000000811","isBreakPoint":false,"isSecondServe":false,"outcome":"uncategorized","server":"me","setIndex":0,"timestamp":784604900,"winner":"opponent"}],"tiebreakStartDoublesIndex":0},
+{"id":"00000000-0000-4000-8000-000000000009","currentPointsMe":0,"currentPointsOpponent":0,"gameCount":1,"pointCountInTiebreak":0,"matchType":"doubles","startTime":784691200,"endTime":784692000,"setScores":[{"id":"00000000-0000-4000-8000-000000000900","gamesMe":1,"gamesOpponent":0,"isTieBreak":false,"tieBreakPointsMe":0,"tieBreakPointsOpponent":0}],"stats":[{"id":"00000000-0000-4000-8000-000000000911","timestamp":784691310,"setIndex":0,"server":"me","winner":"opponent","outcome":"doubleFault","isSecondServe":true,"endingShot":"serve","doublesOutcomePlayer":"partner"}]}
 ]
 """#
 

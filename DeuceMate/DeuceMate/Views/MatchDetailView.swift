@@ -28,6 +28,7 @@ struct MatchDetailView: View {
     var maxHRSetting = MaxHRSetting()
     @AppStorage("playerNTRP") private var playerNTRP: String = "3.0–3.5"
     @State private var tab: Tab = .stats
+    @State private var doublesStatsPlayer: DoublesServer = .me
     @State private var setFilter: SetFilter = .all
     @State private var exportSummary: String = ""
     @State private var exportFull: String = ""
@@ -658,6 +659,10 @@ struct MatchDetailView: View {
                     }
                 }
 
+                if record.matchType == .doubles && hasAnyOutcomeData {
+                    doublesOutcomeSection
+                }
+
                 if hasOutcomeData {
                     Section(header: comparisonSectionHeader("Serve")) {
                         comparisonRow("1st Serve In",
@@ -1193,15 +1198,43 @@ struct MatchDetailView: View {
         return parts.joined(separator: ", ")
     }
 
-    private func outcomeLabel(_ point: PointStat) -> String {
-        let winnerName = point.winner == .me ? "Me" : "Opp"
-        switch point.outcome {
-        case .winner:        return "Winner — \(winnerName)"
-        case .doubleFault:   return "Double Fault — \(point.server == .me ? "Me" : "Opp")"
-        case .unforcedError: return "Unforced Err — \(point.winner == .me ? "Opp" : "Me")"
-        case .forcedError:   return "Forced Err — \(point.winner == .me ? "Opp" : "Me")"
-        case .uncategorized: return "Point — \(winnerName)"
+    private var doublesOutcomeSection: some View {
+        let breakdown = DoublesOutcomeBreakdown(stats: filteredStats)
+        return Section {
+            if breakdown.hasAssignedOutcomes {
+                Picker("Player", selection: $doublesStatsPlayer) {
+                    ForEach(DoublesServer.allCases, id: \.self) { player in
+                        Text(player.playerLabel).tag(player)
+                    }
+                }
+                ForEach(DoublesOutcomeBreakdown.outcomes) { outcome in
+                    statRow(DoublesOutcomeBreakdown.label(for: outcome),
+                            breakdown.count(outcome, for: doublesStatsPlayer).formatted())
+                }
+            } else {
+                Text("Player attribution was not recorded for these points.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Outcomes by Player")
+        } footer: {
+            if breakdown.hasAssignedOutcomes && breakdown.unassignedCount > 0 {
+                Text("\(breakdown.unassignedCount) outcomes without a player appear in the team totals.")
+            }
         }
+    }
+
+    private func outcomeLabel(_ point: PointStat) -> String {
+        let doubles = record.matchType == .doubles
+        func teamLabel(_ team: Player) -> String {
+            if doubles { return team == .me ? "Our team" : "Opponents" }
+            return team == .me ? "Me" : "Opp"
+        }
+        let team = point.outcome.attributedTeam(server: point.server, winner: point.winner)
+        let player = doubles ? point.doublesOutcomePlayer.flatMap { $0.team == team ? $0.playerLabel : nil } : nil
+        let label = point.outcome == .uncategorized ? "Point" : point.outcome.displayLabel
+        return "\(label) — \(player ?? teamLabel(team ?? point.winner))"
     }
 
     @ViewBuilder
@@ -1244,6 +1277,9 @@ struct MatchDetailView: View {
         }
     }
 
+    private var focalStatsLabel: String { record.matchType == .doubles ? "Us" : "Me" }
+    private var opponentStatsLabel: String { record.matchType == .doubles ? "Them" : "Opp" }
+
     // MARK: - Visual header bar
 
     @ViewBuilder
@@ -1257,7 +1293,7 @@ struct MatchDetailView: View {
             VStack(spacing: 6) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Me")
+                        Text(focalStatsLabel)
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(meColor)
                         Text("\(meWon) pts · \(mePct)%")
@@ -1275,7 +1311,7 @@ struct MatchDetailView: View {
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text("Opp")
+                        Text(opponentStatsLabel)
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(oppColor)
                         Text("\(oppWon) pts · \(oppPct)%")
@@ -1332,7 +1368,7 @@ struct MatchDetailView: View {
     @ViewBuilder
     private func comparisonSectionHeader(_ title: String) -> some View {
         HStack {
-            Text("Me")
+            Text(focalStatsLabel)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(meColor)
                 .padding(.horizontal, 8)
@@ -1344,7 +1380,7 @@ struct MatchDetailView: View {
                 .foregroundStyle(.secondary)
                 .textCase(nil)
             Spacer()
-            Text("Opp")
+            Text(opponentStatsLabel)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(oppColor)
                 .padding(.horizontal, 8)

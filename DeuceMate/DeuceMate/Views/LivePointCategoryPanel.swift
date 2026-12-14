@@ -23,31 +23,24 @@ extension PointOutcome {
     }
 }
 
-/// Bottom panel overlaid on the live scoreboard while a point is awaiting
-/// categorization on the watch. Renders the same two-step flow as
-/// `PointCategorySheet`:
-///   1. Outcome — DF / UFE / Forced / Winner.
-///   2. Ending shot — Serve/Return · S+1 · Rally (skipped when detailed shot
-///      tracking is off or the outcome is a Double Fault).
-///
-/// Tapping any action sends a control message to the watch; the panel
-/// dismisses itself once the watch echoes back the resulting pending state
-/// (cleared = sheet down, advanced = phase 2). Optimistic local state is
-/// intentionally avoided so the two devices never diverge on what stage of
-/// categorization is current.
+/// Watch-owned categorization controls for the live iPhone scoreboard.
 struct LivePointCategoryPanel: View {
     let pending: PendingPointInfo
     let outcome: PointOutcome?
+    let attribution: PendingPointAttribution?
     let detailedShotTrackingEnabled: Bool
     let connectionHint: String?
     let onSelectOutcome: (PointOutcome) -> Void
     let onCommitEndingShot: (EndingShot) -> Void
+    let onCommitAttribution: (DoublesServer?) -> Void
     let onCancelOutcome: () -> Void
     let onUndoPoint: () -> Void
 
     var body: some View {
         VStack(spacing: 10) {
-            if let outcome, detailedShotTrackingEnabled, outcome != .doubleFault {
+            if let outcome, attribution != nil {
+                attributionStep(outcome: outcome)
+            } else if let outcome, detailedShotTrackingEnabled, outcome != .doubleFault {
                 endingShotStep(outcome: outcome)
             } else {
                 outcomeStep
@@ -70,6 +63,26 @@ struct LivePointCategoryPanel: View {
         )
         .shadow(color: .black.opacity(0.5), radius: 18, x: 0, y: 8)
         .frame(maxWidth: 720)
+    }
+
+    private func attributionStep(outcome: PointOutcome) -> some View {
+        VStack(spacing: 8) {
+            HStack {
+                Button("Back", action: onCancelOutcome)
+                Spacer()
+                Text(outcome.attributionQuestion).font(.headline)
+                Spacer()
+                undoButton
+            }
+            HStack {
+                ForEach(pending.attributionChoices(for: outcome), id: \.self) { player in
+                    Button(player.playerLabel) { onCommitAttribution(player) }
+                        .buttonStyle(.borderedProminent)
+                }
+                Button("Skip player") { onCommitAttribution(nil) }
+                    .buttonStyle(.bordered)
+            }
+        }
     }
 
     // MARK: - Step 1: outcome
@@ -111,7 +124,8 @@ struct LivePointCategoryPanel: View {
         let iWon = pending.winner == .me
         let iServed = pending.server == .me
         let result = iWon ? "Won" : "Lost"
-        let server = iServed ? "Your serve" : "Their serve"
+        let server = pending.doublesServer.map { "\($0.playerLabel) serving" }
+            ?? (iServed ? "Your serve" : "Their serve")
         let tint: Color = iWon
             ? Color(red: 0.13, green: 0.28, blue: 0.18)
             : Color(red: 0.32, green: 0.14, blue: 0.18)

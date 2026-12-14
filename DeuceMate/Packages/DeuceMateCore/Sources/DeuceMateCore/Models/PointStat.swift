@@ -21,6 +21,20 @@ public enum PointOutcome: String, Codable, CaseIterable, Identifiable, Sendable 
         }
     }
 
+    /// Side credited with the winner or charged with the error.
+    public func attributedTeam(server: Player, winner: Player) -> Player? {
+        switch self {
+        case .winner: return winner
+        case .forcedError, .unforcedError: return winner == .me ? .opponent : .me
+        case .doubleFault: return server
+        case .uncategorized: return nil
+        }
+    }
+
+    public var attributionQuestion: String {
+        self == .winner ? "Who hit the winner?" : "Who made the error?"
+    }
+
     public static var userSelectable: [PointOutcome] {
         [.doubleFault, .unforcedError, .forcedError, .winner]
     }
@@ -67,6 +81,8 @@ public struct PendingPointInfo: Codable, Equatable, Sendable {
     public let isSecondServe: Bool
     public let isBreakPoint: Bool
     public let gameScoreAtStart: GameScoreSnapshot?
+    /// The individual serving before the scorer advanced the point.
+    public let doublesServer: DoublesServer?
 
     public init(
         server: Player,
@@ -74,7 +90,8 @@ public struct PendingPointInfo: Codable, Equatable, Sendable {
         setIndex: Int,
         isSecondServe: Bool,
         isBreakPoint: Bool = false,
-        gameScoreAtStart: GameScoreSnapshot? = nil
+        gameScoreAtStart: GameScoreSnapshot? = nil,
+        doublesServer: DoublesServer? = nil
     ) {
         self.server = server
         self.winner = winner
@@ -82,6 +99,7 @@ public struct PendingPointInfo: Codable, Equatable, Sendable {
         self.isSecondServe = isSecondServe
         self.isBreakPoint = isBreakPoint
         self.gameScoreAtStart = gameScoreAtStart
+        self.doublesServer = doublesServer
     }
 
     public init(from decoder: Decoder) throws {
@@ -92,6 +110,33 @@ public struct PendingPointInfo: Codable, Equatable, Sendable {
         isSecondServe = try c.decode(Bool.self, forKey: .isSecondServe)
         isBreakPoint  = try c.decodeIfPresent(Bool.self, forKey: .isBreakPoint) ?? false
         gameScoreAtStart = try c.decodeIfPresent(GameScoreSnapshot.self, forKey: .gameScoreAtStart)
+        doublesServer = try c.decodeIfPresent(DoublesServer.self, forKey: .doublesServer)
+    }
+}
+
+/// The player prompt follows the ending-shot step when detailed tracking is enabled.
+public struct PendingPointAttribution: Codable, Equatable, Sendable {
+    public let id: UUID
+    public let endingShot: EndingShot?
+
+    public init(endingShot: EndingShot?) {
+        self.id = UUID()
+        self.endingShot = endingShot
+    }
+}
+
+public extension PendingPointInfo {
+    /// Older iPhones echo the original fields and omit the individual server.
+    func matchesLiveRequest(_ shown: PendingPointInfo) -> Bool {
+        server == shown.server && winner == shown.winner && setIndex == shown.setIndex
+            && isSecondServe == shown.isSecondServe && isBreakPoint == shown.isBreakPoint
+            && gameScoreAtStart == shown.gameScoreAtStart
+            && (shown.doublesServer == nil || doublesServer == shown.doublesServer)
+    }
+
+    func attributionChoices(for outcome: PointOutcome) -> [DoublesServer] {
+        guard let team = outcome.attributedTeam(server: server, winner: winner) else { return [] }
+        return DoublesServer.allCases.filter { $0.team == team }
     }
 }
 
@@ -114,6 +159,8 @@ public struct PointStat: Codable, Identifiable, Equatable, Sendable {
     /// matches recorded before per-point step capture, or when no workout
     /// session was active.
     public let stepsCumulative: Int?
+    /// Winner or player who committed the error. Nil for team-only outcomes.
+    public let doublesOutcomePlayer: DoublesServer?
 
     public init(
         id: UUID = UUID(),
@@ -127,7 +174,8 @@ public struct PointStat: Codable, Identifiable, Equatable, Sendable {
         endingShot: EndingShot? = nil,
         gameScoreAtStart: GameScoreSnapshot? = nil,
         heartRateBPM: Int? = nil,
-        stepsCumulative: Int? = nil
+        stepsCumulative: Int? = nil,
+        doublesOutcomePlayer: DoublesServer? = nil
     ) {
         self.id = id
         self.timestamp = timestamp
@@ -141,6 +189,7 @@ public struct PointStat: Codable, Identifiable, Equatable, Sendable {
         self.gameScoreAtStart = gameScoreAtStart
         self.heartRateBPM = heartRateBPM
         self.stepsCumulative = stepsCumulative
+        self.doublesOutcomePlayer = doublesOutcomePlayer
     }
 
     public init(from decoder: Decoder) throws {
@@ -159,6 +208,7 @@ public struct PointStat: Codable, Identifiable, Equatable, Sendable {
         gameScoreAtStart = try c.decodeIfPresent(GameScoreSnapshot.self, forKey: .gameScoreAtStart)
         heartRateBPM = try c.decodeIfPresent(Int.self, forKey: .heartRateBPM)
         stepsCumulative = try c.decodeIfPresent(Int.self, forKey: .stepsCumulative)
+        doublesOutcomePlayer = try c.decodeIfPresent(DoublesServer.self, forKey: .doublesOutcomePlayer)
     }
 
     public var isDoubleFault: Bool { outcome == .doubleFault }
@@ -171,7 +221,8 @@ public struct PointStat: Codable, Identifiable, Equatable, Sendable {
             server: server, winner: winner, outcome: outcome,
             isSecondServe: isSecondServe, isBreakPoint: isBreakPoint,
             endingShot: endingShot, gameScoreAtStart: gameScoreAtStart,
-            heartRateBPM: nil, stepsCumulative: nil
+            heartRateBPM: nil, stepsCumulative: nil,
+            doublesOutcomePlayer: doublesOutcomePlayer
         )
     }
 
@@ -182,7 +233,8 @@ public struct PointStat: Codable, Identifiable, Equatable, Sendable {
             isSecondServe: isSecondServe, isBreakPoint: isBreakPoint,
             endingShot: endingShot, gameScoreAtStart: gameScoreAtStart,
             heartRateBPM: heartRateBPM ?? source.heartRateBPM,
-            stepsCumulative: stepsCumulative ?? source.stepsCumulative
+            stepsCumulative: stepsCumulative ?? source.stepsCumulative,
+            doublesOutcomePlayer: doublesOutcomePlayer
         )
     }
 }

@@ -121,7 +121,8 @@ public enum HealthSidecarPolicy {
                     endingShot: point.endingShot,
                     gameScoreAtStart: point.gameScoreAtStart,
                     heartRateBPM: pointHealth.heartRateBPM,
-                    stepsCumulative: pointHealth.stepsCumulative
+                    stepsCumulative: pointHealth.stepsCumulative,
+                    doublesOutcomePlayer: point.doublesOutcomePlayer
                 )
             }
             return record.fillingMissingHealthData(from: source)

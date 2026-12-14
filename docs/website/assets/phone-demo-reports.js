@@ -366,7 +366,9 @@
     detailStates.set(record.id, state);
     statsTab.classList.toggle("active", state.tab === "stats"); pointsTab.classList.toggle("active", state.tab === "points");
     function filtered() { return pts.filter(function (p) { return state.set === "all" || Number(p.setIndex || 0) === Number(state.set); }); }
-    function drawPointsWon(){pwSlot.replaceChildren();if(state.tab!=="stats")return;var scoped=filtered(),a=statsFor(scoped,"me"),b=statsFor(scoped,"opponent"),total=a.pointsWon+b.pointsWon;if(!total)return;var pw=el("div","pr-pw-card"),head=el("div","pr-pw-head");head.appendChild(el("div","pr-pw-side pr-pw-me","Me\n"+a.pointsWon+" pts · "+Math.round(a.pointsWon*100/total)+"%"));head.appendChild(el("div","pr-pw-mid","Points Won\n"+total+" total"));head.appendChild(el("div","pr-pw-side pr-pw-opp","Opp\n"+b.pointsWon+" pts · "+Math.round(b.pointsWon*100/total)+"%"));var bar=el("div","pr-pw-bar"),meBar=el("span"),oppBar=el("span");meBar.style.width=(a.pointsWon/total*100)+"%";oppBar.style.width=(b.pointsWon/total*100)+"%";bar.append(meBar,oppBar);pw.append(head,bar);pwSlot.appendChild(pw);}
+    var focalStatsLabel = record.matchType === "doubles" ? "Us" : "Me";
+    var opponentStatsLabel = record.matchType === "doubles" ? "Them" : "Opp";
+    function drawPointsWon(){pwSlot.replaceChildren();if(state.tab!=="stats")return;var scoped=filtered(),a=statsFor(scoped,"me"),b=statsFor(scoped,"opponent"),total=a.pointsWon+b.pointsWon;if(!total)return;var pw=el("div","pr-pw-card"),head=el("div","pr-pw-head");head.appendChild(el("div","pr-pw-side pr-pw-me",focalStatsLabel+"\n"+a.pointsWon+" pts · "+Math.round(a.pointsWon*100/total)+"%"));head.appendChild(el("div","pr-pw-mid","Points Won\n"+total+" total"));head.appendChild(el("div","pr-pw-side pr-pw-opp",opponentStatsLabel+"\n"+b.pointsWon+" pts · "+Math.round(b.pointsWon*100/total)+"%"));var bar=el("div","pr-pw-bar"),meBar=el("span"),oppBar=el("span");meBar.style.width=(a.pointsWon/total*100)+"%";oppBar.style.width=(b.pointsWon/total*100)+"%";bar.append(meBar,oppBar);pw.append(head,bar);pwSlot.appendChild(pw);}
     function setName(index) { return index === 2 && record.format === "standard" ? "TB" : "Set " + (index + 1); }
     function setFilter(parent) {
       var choices = [["all", "All"]].concat((record.sets || []).map(function (_, i) { return [String(i), setName(i)]; }));
@@ -558,7 +560,7 @@
     statsTab.onclick=function(){changeTab("stats");}; pointsTab.onclick=function(){changeTab("points");};
     function nativeSection(title, rows, compare) {
       var group = el("section", "pr-native-section"), header = el("h3", "pr-native-section-title"), card = el("div", "pr-native-card");
-      if (compare) header.append(el("span", "phone-result-badge won", "Me"), el("span", "", title), el("span", "phone-result-badge lost", "Opp"));
+      if (compare) header.append(el("span", "phone-result-badge won", focalStatsLabel), el("span", "", title), el("span", "phone-result-badge lost", opponentStatsLabel));
       else header.textContent = title;
       if (compare) header.classList.add("pr-comparison-heading");
       card.append(rows); group.append(header, card); return group;
@@ -636,6 +638,30 @@
           splitRow("Winners", a.myWinners, 0, b.myWinners, 0, true), splitRow("Unforced Errors", a.myUnforcedErrors, 0, b.myUnforcedErrors, 0, true), splitRow("Forced Errors", a.myForcedErrors, 0, b.myForcedErrors, 0, true), splitRow("Double Faults", a.myDoubleFaults, 0, b.myDoubleFaults, 0, true),
           ratioRow("Aggression Index", a.myWinners, a.myWinners + a.myUnforcedErrors, b.myWinners, b.myWinners + b.myUnforcedErrors, "W ÷ (W + UE)"), ratioRow("Own Errors %", a.myDoubleFaults + a.myUnforcedErrors, a.lostPoints, b.myDoubleFaults + b.myUnforcedErrors, b.lostPoints)]);
       } else wrap.append(nativeSection("Outcome Breakdown", phone.note("Outcome tracking not collected for this match.")));
+      if (record.matchType === "doubles" && categorized.length) {
+        var tracking = window.DeuceMateTracking, breakdown = tracking.doublesOutcomeBreakdown(scoped);
+        var players = el("div", "pr-doubles-outcomes");
+        if (Object.keys(breakdown.counts).length) {
+          var picker = el("select"), counts = el("div");
+          picker.setAttribute("aria-label", "Player");
+          Object.entries(tracking.DOUBLES_PLAYERS).forEach(function (entry) {
+            var option = el("option", "", entry[1]);
+            option.value = entry[0];
+            picker.append(option);
+          });
+          function showPlayer() {
+            var row = breakdown.counts[picker.value] || {};
+            counts.replaceChildren(...Object.entries(tracking.DOUBLES_OUTCOMES).map(function (entry) {
+              return valueRow(entry[1], (row[entry[0]] || 0).toLocaleString());
+            }));
+          }
+          picker.addEventListener("change", showPlayer);
+          showPlayer();
+          players.append(picker, counts);
+        }
+        if (breakdown.unassigned) players.append(phone.note(breakdown.unassigned + " outcomes without a player appear in the team totals."));
+        wrap.append(nativeSection("Outcomes by Player", players));
+      }
       if (categorized.length === scoped.length && scoped.length) {
         comparisons("Serve", [ratioRow("1st Serve In", a.firstServeIn, a.firstServeTotal, b.firstServeIn, b.firstServeTotal), ratioRow("2nd Serve In", a.secondServeIn, a.secondServeTotal, b.secondServeIn, b.secondServeTotal), ratioRow("1st Serve Win", a.firstServeWins, a.firstServeIn, b.firstServeWins, b.firstServeIn), ratioRow("2nd Serve Win", a.secondServeWins, a.secondServeIn, b.secondServeWins, b.secondServeIn), ratioRow("DF Rate (2nd)", a.doubleFaults, a.secondServeTotal, b.doubleFaults, b.secondServeTotal)]);
         comparisons("Return", [ratioRow("vs 1st Serve", a.returnWinsOnFirst, a.returnOppsOnFirst, b.returnWinsOnFirst, b.returnOppsOnFirst), ratioRow("vs 2nd Serve", a.returnWinsOnSecond, a.returnOppsOnSecond, b.returnWinsOnSecond, b.returnOppsOnSecond)]);
@@ -657,6 +683,11 @@
           var before = timeline && timeline[original] ? timeline[original].before : ""; if (before) main.append(el("small", "pr-point-match-score", before));
           main.append(el("span", "pr-point-service", (p.server === "me" ? "🎾 Serving" : "Receiving") + (gameScoreBeforeLabel(p) ? " · " + gameScoreBeforeLabel(p) : "") + (p.isBreakPoint ? " · BP" : "") + (p.isSecondServe ? " · 2nd" : "")));
           var winner = p.winner === "me", fault = p.outcome === "doubleFault", actor = p.outcome === "winner" || p.outcome === "uncategorized" ? winner ? "Me" : "Opp" : winner ? "Opp" : "Me";
+          if (record.matchType === "doubles") {
+            var tracking = window.DeuceMateTracking;
+            actor = tracking.attributionChoices(p, p.outcome).includes(p.doublesOutcomePlayer)
+              ? tracking.DOUBLES_PLAYERS[p.doublesOutcomePlayer] : actor === "Me" ? "Our team" : "Opponents";
+          }
           var chip = el("b", "phone-result-badge " + ((p.outcome === "winner" || p.outcome === "uncategorized" ? winner : !winner) ? "won" : "lost"), ({ winner: winner ? "W" : "Opp W", forcedError: "FE", unforcedError: "UE", doubleFault: "DF", uncategorized: winner ? "+" : "−" })[p.outcome] || "+");
           var outcome = el("span", "pr-point-outcome"); outcome.append(chip, document.createTextNode(labelOutcome(p.outcome) + " — " + actor)); main.append(outcome);
           var health = el("span", "pr-point-health"); if (p.endingShot) health.append(el("small", "", labelShot(p.endingShot))); if (p.heartRateBPM != null) health.append(el("small", "", "My HR: " + p.heartRateBPM + " bpm")); var steps = pointSteps(pts, original, record.resumeEvents); if (steps != null) health.append(el("small", "", steps + " steps"));

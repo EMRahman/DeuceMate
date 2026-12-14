@@ -171,7 +171,7 @@ extension MatchFormat {
     }
 }
 
-/// Which doubles player is serving. Team membership is encoded in `team`.
+/// A doubles seat used by service rotation and point attribution.
 public enum DoublesServer: String, Codable, CaseIterable, Sendable {
     case me, partner, opponentS1, opponentS2
 
@@ -180,6 +180,10 @@ public enum DoublesServer: String, Codable, CaseIterable, Sendable {
         case .me, .partner: return .me
         case .opponentS1, .opponentS2: return .opponent
         }
+    }
+
+    public var playerLabel: String {
+        team == .opponent ? "Opponent \(displayName)" : displayName
     }
 
     public var displayName: String {

@@ -855,11 +855,19 @@
     out.append(court, bottom);
     if (pending.pending && settings.iPhoneInput) {
       var commandsAvailable = watchReady;
-      var p = pending.pending, panel = card(heading((p.winner === "me" ? "Won" : "Lost") + " — " + (p.server === "me" ? "Your" : "Their") + " serve" + (p.isSecondServe ? " · 2nd" : "")));
+      var p = pending.pending, server = T.DOUBLES_PLAYERS[p.doublesServer];
+      var panel = card(heading((p.winner === "me" ? "Won" : "Lost") + " — " + (server ? server + " serving" : (p.server === "me" ? "Your" : "Their") + " serve") + (p.isSecondServe ? " · 2nd" : "")));
       if (pending.outcome) {
         var back = button("‹ Back", function () { send("back"); }); back.disabled = pending.busy || !commandsAvailable;
         panel.append(back, note(T.OUTCOME_LABELS[pending.outcome]));
-        T.endingShotOptions(pending.outcome, p).forEach(function (shot) {
+        if (pending.choosingPlayer) {
+          panel.append(note(pending.outcome === "winner" ? "Who hit the winner?" : "Who made the error?"));
+          T.attributionChoices(p, pending.outcome).concat([null]).forEach(function (player) {
+            var b = button(T.DOUBLES_PLAYERS[player] || "Skip player", function () { send("player", player); });
+            b.disabled = pending.busy || !commandsAvailable;
+            panel.append(b);
+          });
+        } else T.endingShotOptions(pending.outcome, p).forEach(function (shot) {
           var b = button(shot === "serve" && pending.outcome === "winner" ? "Ace" : T.ENDING_SHOT_LABELS[shot], function () { send("shot", shot); }); b.disabled = pending.busy || !commandsAvailable; panel.append(b);
         });
       } else T.USER_SELECTABLE_OUTCOMES.filter(function (o) { return o !== "doubleFault" || T.doubleFaultAvailable(p); }).forEach(function (o) {

@@ -54,12 +54,36 @@
   function buildPendingPoint(prevState, winner, isSecondServe) {
     return {
       server: prevState.currentServer,
+      ...(prevState.matchType === "doubles" ? { doublesServer: prevState.doublesServer } : {}),
       winner: winner,
       setIndex: Math.max(prevState.sets.length - 1, 0),
       isSecondServe: !!isSecondServe,
       isBreakPoint: window.DeuceMateScoring.isBreakPoint(prevState),
       gameScoreAtStart: gameScoreSnapshot(prevState)
     };
+  }
+
+  var DOUBLES_PLAYERS = { me: "Me", partner: "Partner", opponentS1: "Opponent S1", opponentS2: "Opponent S2" };
+  var DOUBLES_OUTCOMES = { doubleFault: "Double faults", winner: "Winners", forcedError: "Forced errors", unforcedError: "Unforced errors" };
+
+  function attributionChoices(point, outcome) {
+    if (!Object.hasOwn(DOUBLES_OUTCOMES, outcome)) return [];
+    var ourTeam = outcome === "winner" ? point.winner === "me"
+      : outcome === "doubleFault" ? point.server === "me" : point.winner !== "me";
+    return ourTeam ? ["me", "partner"] : ["opponentS1", "opponentS2"];
+  }
+
+  function doublesOutcomeBreakdown(points) {
+    var counts = {}, unassigned = 0;
+    points.forEach(function (point) {
+      var choices = attributionChoices(point, point.outcome);
+      if (!choices.length) return;
+      var player = point.doublesOutcomePlayer;
+      if (!choices.includes(player)) { unassigned++; return; }
+      var row = counts[player] || (counts[player] = {});
+      row[point.outcome] = (row[point.outcome] || 0) + 1;
+    });
+    return { counts: counts, unassigned: unassigned };
   }
 
   /* Point IDs and observed scoring times anchor confirmed resume boundaries.
@@ -232,6 +256,10 @@
   if (typeof window !== "undefined") {
     window.DeuceMateTracking = {
       OUTCOME_LABELS: OUTCOME_LABELS,
+      DOUBLES_PLAYERS: DOUBLES_PLAYERS,
+      DOUBLES_OUTCOMES: DOUBLES_OUTCOMES,
+      attributionChoices: attributionChoices,
+      doublesOutcomeBreakdown: doublesOutcomeBreakdown,
       USER_SELECTABLE_OUTCOMES: USER_SELECTABLE_OUTCOMES,
       ENDING_SHOT_LABELS: ENDING_SHOT_LABELS,
       ENDING_SHOT_ORDER: ENDING_SHOT_ORDER,

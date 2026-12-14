@@ -237,6 +237,7 @@ struct LiveScoreboardView: View {
                             LivePointCategoryPanel(
                                 pending: pending,
                                 outcome: syncService.pendingPointOutcome,
+                                attribution: syncService.liveState?.pendingAttribution,
                                 detailedShotTrackingEnabled: statsTrackingEnabled,
                                 connectionHint: categoryConnectionHint,
                                 onSelectOutcome: { outcome in
@@ -246,6 +247,10 @@ struct LiveScoreboardView: View {
                                 onCommitEndingShot: { shot in
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     syncService.sendCommitEndingShot(shot)
+                                },
+                                onCommitAttribution: { player in
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    syncService.sendCommitAttribution(player)
                                 },
                                 onCancelOutcome: {
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()

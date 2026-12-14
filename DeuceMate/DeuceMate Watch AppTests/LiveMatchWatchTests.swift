@@ -99,15 +99,59 @@ struct LiveMatchWatchTests {
         let repicked = vm.handleLiveRequest(LiveMatchRequest(action: MatchSyncKey.statActionSelectOutcome,
             matchID: vm.currentMatchID, outcome: .winner, pendingPoint: pending))
         #expect(repicked.message == nil)
-        let committed = vm.handleLiveRequest(LiveMatchRequest(action: MatchSyncKey.statActionCommitEndingShot,
+        let shot = vm.handleLiveRequest(LiveMatchRequest(action: MatchSyncKey.statActionCommitEndingShot,
             matchID: vm.currentMatchID, endingShot: .rally, pendingPoint: pending, pendingOutcome: .winner))
+        let attribution = try #require(shot.state?.pendingAttribution)
+        #expect(attribution.endingShot == .rally)
+        let saved = try JSONDecoder().decode(ScoreViewModel.AppState.self, from: Data(contentsOf: files.url("state.json")))
+        #expect(saved.pendingAttribution == attribution)
+        let invalid = vm.handleLiveRequest(LiveMatchRequest(action: MatchSyncKey.statActionCommitAttribution,
+            matchID: vm.currentMatchID, pendingPoint: pending, pendingOutcome: .winner,
+            pendingAttribution: attribution, doublesOutcomePlayer: .opponentS1))
+        #expect(invalid.message != nil)
+        let committed = vm.handleLiveRequest(LiveMatchRequest(action: MatchSyncKey.statActionCommitAttribution,
+            matchID: vm.currentMatchID, pendingPoint: pending, pendingOutcome: .winner,
+            pendingAttribution: attribution, doublesOutcomePlayer: .partner))
         #expect(committed.message == nil)
         #expect(vm.pendingStatPoint == nil)
         #expect(vm.currentMatchStats.last?.outcome == .winner)
+        #expect(vm.currentMatchStats.last?.doublesOutcomePlayer == .partner)
         #expect(vm.needsDoublesTeamServerDecision)
         #expect(committed.state?.blockingReason != nil, "Next-point input still requires the Watch decision")
         #expect(vm.handleLiveRequest(LiveMatchRequest(action: MatchSyncKey.scoreCommandWinMe,
             matchID: vm.currentMatchID)).message != nil)
+    }
+
+    @Test func olderPhoneCanCommitDoublesEndingShotWithoutPlayerAttribution() throws {
+        let files = try Files(), vm = doublesGameAwaitingCategory(files)
+        let pending = try #require(vm.pendingStatPoint)
+        let oldSnapshot = PendingPointInfo(server: pending.server, winner: pending.winner,
+            setIndex: pending.setIndex, isSecondServe: pending.isSecondServe,
+            isBreakPoint: pending.isBreakPoint, gameScoreAtStart: pending.gameScoreAtStart)
+        vm.selectOutcome(.winner)
+        let reply = vm.handleLiveRequest(LiveMatchRequest(action: MatchSyncKey.statActionCommitEndingShot,
+            matchID: vm.currentMatchID, endingShot: .rally, pendingPoint: oldSnapshot, pendingOutcome: .winner))
+        #expect(reply.message == nil)
+        #expect(vm.pendingStatPoint == nil)
+        #expect(vm.currentMatchStats.last?.outcome == .winner)
+        #expect(vm.currentMatchStats.last?.doublesOutcomePlayer == nil)
+    }
+
+    @Test func doublesDoubleFaultUsesServerBeforeRotationAndUndoRemovesIt() throws {
+        let files = try Files(), vm = model(files, scoreFirstPoint: false)
+        vm.startDoublesMatch(firstServer: .partner)
+        for _ in 0..<3 { vm.losePoint(player: .me) }
+        vm.statsTrackingEnabled = true
+        vm.toggleSecondServe()
+        vm.losePoint(player: .me)
+        #expect(vm.doublesServer != .partner)
+        #expect(vm.pendingStatPoint?.doublesServer == .partner)
+        vm.selectOutcome(.doubleFault)
+        #expect(vm.pendingStatPoint == nil)
+        #expect(vm.currentMatchStats.last?.doublesOutcomePlayer == .partner)
+        vm.undo()
+        #expect(vm.doublesServer == .partner)
+        #expect(vm.currentMatchStats.allSatisfy { $0.doublesOutcomePlayer == nil })
     }
 
     @Test func doublesPendingPointCanBeUndoneBeforeServerDecision() throws {

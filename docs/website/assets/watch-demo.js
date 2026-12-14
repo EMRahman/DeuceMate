@@ -798,6 +798,27 @@
 
     if (me.totalPoints > 0) container.appendChild(pointsWonSection(me, matchType));
     container.appendChild(outcomeBreakdownSection(me));
+    if (matchType === "doubles" && me.totalPoints > me.uncategorizedCount) {
+      var breakdown = T.doublesOutcomeBreakdown(filtered);
+      var heading = document.createElement("div");
+      heading.className = "stats-section-title";
+      heading.textContent = "Outcomes by player";
+      container.appendChild(heading);
+      if (Object.keys(breakdown.counts).length) Object.entries(T.DOUBLES_PLAYERS).forEach(function (entry) {
+        var details = document.createElement("details");
+        var label = document.createElement("summary");
+        label.textContent = entry[1];
+        details.appendChild(label);
+        Object.entries(T.DOUBLES_OUTCOMES).forEach(function (outcome) {
+          var row = document.createElement("div");
+          row.textContent = outcome[1] + " · " + ((breakdown.counts[entry[0]] || {})[outcome[0]] || 0);
+          details.appendChild(row);
+        });
+        container.appendChild(details);
+      });
+      if (breakdown.unassigned) container.appendChild(statsEmptyEl(breakdown.unassigned + " outcomes without a player"));
+    }
+
 
     container.appendChild(statsDivider());
     container.appendChild(percentSection("Serve", [
@@ -1031,7 +1052,8 @@
   // scoring input is live again.
   var pendingStat = null;      // PendingPointInfo-shaped, from buildPendingPoint()
   var sheetStep = null;
-  var sheetOutcome = null;     // stashed step-1 choice, carried into step 2
+  var sheetOutcome = null;     // stashed outcome
+  var sheetShot = null;        // shot chosen before the doubles player prompt
   var sheetBusy = false;       // true during the 0.4s commit beat (ignore taps)
   var sheetCommitTimer = null; // the commit-beat timeout, cancellable by New match
   var deferredEvents = null;   // pointWon() events, applied 0.4s after the sheet commits
@@ -1430,6 +1452,7 @@
     pendingStat = null;
     sheetStep = null;
     sheetOutcome = null;
+    sheetShot = null;
     sheetBusy = false;
     deferredEvents = null;
     changeoverInfo = null;
@@ -1568,6 +1591,7 @@
       deferredEvents = res.events;
       sheetStep = 1;
       sheetOutcome = null;
+      sheetShot = null;
       sheetBusy = false;
       render();
       return;
@@ -1633,6 +1657,7 @@
     pendingStat = null;
     sheetStep = null;
     sheetOutcome = null;
+    sheetShot = null;
     sheetBusy = false;
     deferredEvents = null;
   }
@@ -1654,16 +1679,25 @@
 
   function chooseEndingShot(shot, btns, index) {
     beginCommitBeat(btns, index, function () {
-      commitSheetStat(sheetOutcome, shot);
+      if (state.matchType === "doubles" && !(sheetOutcome === "winner" && shot === "serve" && pendingStat.doublesServer)) {
+        sheetShot = shot;
+        sheetStep = 3;
+        render();
+      } else {
+        commitSheetStat(sheetOutcome, shot);
+      }
     });
   }
 
-  // Back chevron on step 2 (mirrors cancelOutcomeSelection): clears only the
-  // stashed outcome, score stays applied, sheet re-renders step 1.
   function sheetBack() {
     if (sheetBusy) return;
-    sheetOutcome = null;
-    sheetStep = 1;
+    if (sheetStep === 3) {
+      sheetShot = null;
+      sheetStep = 2;
+    } else {
+      sheetOutcome = null;
+      sheetStep = 1;
+    }
     render();
   }
 
@@ -1694,8 +1728,14 @@
     }, 400);
   }
 
-  function commitSheetStat(outcome, endingShot) {
-    stats.push(window.DeuceMateTracking.buildPointStat(pendingStat, outcome, endingShot));
+  function commitSheetStat(outcome, endingShot, player) {
+    var tracking = window.DeuceMateTracking;
+    var point = tracking.buildPointStat(pendingStat, outcome, endingShot);
+    if (outcome === "doubleFault" || (outcome === "winner" && endingShot === "serve")) {
+      player = pendingStat.doublesServer || player;
+    }
+    if (tracking.attributionChoices(point, outcome).includes(player)) point.doublesOutcomePlayer = player;
+    stats.push(point);
     var events = deferredEvents;
     closeSheet();
     render();
@@ -1767,7 +1807,8 @@
     header.style.background = won ? "#21472E" : "#52242E";
     var title = document.createElement("div");
     title.className = "sheet-title";
-    title.textContent = (won ? "Won" : "Lost") + " — " + (yourServe ? "Your" : "Their") + " serve";
+    var server = window.DeuceMateTracking.DOUBLES_PLAYERS[pending.doublesServer];
+    title.textContent = (won ? "Won" : "Lost") + " — " + (server ? server + " serving" : (yourServe ? "Your" : "Their") + " serve");
     if (pending.isSecondServe) {
       var cap = document.createElement("span");
       cap.className = "sheet-2nd";
@@ -1830,12 +1871,41 @@
     el.sheetUndo = buildSheetUndo();
   }
 
+  function buildPlayerStep() {
+    var tracking = window.DeuceMateTracking;
+    var header = document.createElement("div");
+    header.className = "sheet-header";
+    var back = document.createElement("button");
+    back.type = "button";
+    back.className = "sheet-back";
+    back.textContent = "‹";
+    back.setAttribute("aria-label", "Back");
+    back.addEventListener("click", sheetBack);
+    var title = document.createElement("div");
+    title.className = "sheet-title";
+    title.textContent = sheetOutcome === "winner" ? "Who hit the winner?" : "Who made the error?";
+    header.append(back, title);
+    el.sheet.appendChild(header);
+
+    var players = tracking.attributionChoices(pendingStat, sheetOutcome).concat([null]);
+    var buttons = buildSheetButtonsGrid(players, function (button, player) {
+      button.className = "sheet-btn sheet-shot";
+      button.textContent = tracking.DOUBLES_PLAYERS[player] || "Skip player";
+    });
+    players.forEach(function (player, index) {
+      buttons[index].addEventListener("click", function () { commitSheetStat(sheetOutcome, sheetShot, player); });
+    });
+    el.sheetUndo = buildSheetUndo();
+  }
+
   function renderSheet() {
     if (!el.sheet) return;
     if (!sheetStep) { el.sheet.hidden = true; el.sheet.innerHTML = ""; return; }
     el.sheet.hidden = false;
     el.sheet.innerHTML = "";
-    if (sheetStep === 1) buildSheetStep1(); else buildSheetStep2();
+    if (sheetStep === 1) buildSheetStep1();
+    else if (sheetStep === 2) buildSheetStep2();
+    else buildPlayerStep();
   }
 
   /* ====================================================================
@@ -2241,7 +2311,7 @@
      match, exactly like ScoreViewModel behind the watch's views. ---- */
   var api = root.__deuceMateApi = { hooks: {} };
   function resetOverlays() {
-    statsOpen = false; statsSetFilter = null; pendingStat = null; sheetStep = null; sheetOutcome = null;
+    statsOpen = false; statsSetFilter = null; pendingStat = null; sheetStep = null; sheetOutcome = null; sheetShot = null;
     sheetBusy = false; deferredEvents = null; changeoverInfo = null;
     if (sheetCommitTimer) { clearTimeout(sheetCommitTimer); sheetCommitTimer = null; }
     if (deferredToastTimer) { clearTimeout(deferredToastTimer); deferredToastTimer = null; }
@@ -2334,7 +2404,7 @@
       steps: priorFakeActivity.steps + (appSettings.health ? Math.round(mins * 36 + newPlayed * 4) : 0), kcal: priorFakeActivity.kcal + (appSettings.health ? Math.round(mins * 7.6 + newPlayed * 0.4) : 0),
       pointsPlayed: played,
       resume: { completionTime: matchCompletionTime, state: clone(state), momentum: momentum.slice(), secondServe: isOnSecondServe, trackingEnabled: trackingEnabled,
-        pending: pendingStat ? Object.assign({}, pendingStat) : null, pendingOutcome: sheetOutcome,
+        pending: pendingStat ? Object.assign({}, pendingStat) : null, pendingOutcome: sheetOutcome, pendingShot: sheetShot,
         pendingEvents: deferredEvents ? deferredEvents.slice() : null,
         pendingUndo: pendingStat && history.length ? JSON.parse(JSON.stringify(history[history.length - 1])) : null }
     };
@@ -2349,7 +2419,8 @@
     if (rec.resume.pending) {
       pendingStat = Object.assign({}, rec.resume.pending);
       sheetOutcome = rec.resume.pendingOutcome || null;
-      sheetStep = sheetOutcome ? 2 : 1;
+      sheetShot = rec.resume.pendingShot || null;
+      sheetStep = sheetShot ? 3 : sheetOutcome ? 2 : 1;
       deferredEvents = rec.resume.pendingEvents || [];
       if (rec.resume.pendingUndo) history.push(JSON.parse(JSON.stringify(rec.resume.pendingUndo)));
     }
@@ -2372,7 +2443,7 @@
   api.phoneState = function () {
     return {
       pending: pendingStat ? Object.assign({}, pendingStat) : null,
-      outcome: sheetOutcome, busy: sheetBusy,
+      outcome: sheetOutcome, choosingPlayer: sheetStep === 3, busy: sheetBusy,
       changeover: changeoverInfo, doublesDecision: !!state && doublesDecisionPending(),
       canScore: !scoringBlocked(true), canUndo: history.length > 0 && !sheetStep && !changeoverInfo && !doublesDecisionPending(),
       canSecondServe: canToggleSecondServe()
@@ -2399,7 +2470,7 @@
       resolveDoublesTeamServer(state, value);
       render();
     }
-    else if (command === "back" && pendingStat && sheetStep === 2) sheetBack();
+    else if (command === "back" && pendingStat && sheetStep > 1) sheetBack();
     else if (command === "outcome" && pendingStat && sheetStep === 1 && !sheetBusy) {
       var T = window.DeuceMateTracking;
       if (T.USER_SELECTABLE_OUTCOMES.indexOf(value) < 0 ||
@@ -2408,6 +2479,9 @@
     } else if (command === "shot" && pendingStat && sheetStep === 2 && !sheetBusy &&
                window.DeuceMateTracking.endingShotOptions(sheetOutcome, pendingStat).indexOf(value) >= 0) {
       chooseEndingShot(value, [], -1);
+    } else if (command === "player" && pendingStat && sheetStep === 3 &&
+               (value === null || window.DeuceMateTracking.attributionChoices(pendingStat, sheetOutcome).includes(value))) {
+      commitSheetStat(sheetOutcome, sheetShot, value);
     }
   };
 
