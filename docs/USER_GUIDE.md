@@ -412,11 +412,12 @@ transfer or save failed. After a minute without confirmation, **Sync unconfirmed
 appears. Check the Watch or tap **Retry** in the match details or opponent’s page.
 
 Open **Past Matches → In Progress** on the Watch to find resumable matches.
-The Watch keeps the latest 25 completed matches (including draws) and 15
+The Watch keeps up to 25 completed matches (including draws) and up to 15
 unfinished matches. If your Watch already holds 15 newer unfinished matches,
-finish or remove one on the Watch before transferring an older unfinished match.
-An older completed match may likewise fall outside the 25 completed slots. Your
-live match is separate and the iPhone keeps its full archive.
+finish or remove one before transferring an older unfinished match. To finish an
+unfinished match early without playing further, use **End at Current Score** on
+your iPhone. An older completed match may likewise fall outside the 25 completed
+slots. Your live match is separate and the iPhone keeps its full archive.
 
 The head-to-head line in Match Info counts your other matches against that
 opponent and leaves out the one you are viewing, so for a completed match it shows

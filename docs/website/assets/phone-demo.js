@@ -752,7 +752,7 @@
     // Native shows the compact collapsible summary and iCloud line under the title.
     var summary = h("details", { class: "phone-note" },
       h("summary", { style: "cursor:pointer" }, archive.length + " " + (archive.length === 1 ? "match" : "matches") + " kept on iPhone"),
-      h("div", { style: "margin-top:4px" }, "Your full history stays here. Apple Watch keeps the latest " + S.COMPLETED_CAP + " completed and " + S.IN_PROGRESS_CAP + " in progress."));
+      h("div", { style: "margin-top:4px" }, "Your full history stays here. Apple Watch keeps up to " + S.COMPLETED_CAP + " completed and " + S.IN_PROGRESS_CAP + " in progress."));
     if (inProgress.length) {
       out.append(heading("In Progress · " + inProgress.length));
       if (!completed.length) out.append(summary, cloudStatusRow());

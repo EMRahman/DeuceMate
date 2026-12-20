@@ -74,7 +74,7 @@ struct MatchHistoryView: View {
                     if !finished.isEmpty {
                         Section("Completed · \(finished.count)") { historyRows(finished) }
                     }
-                    Text("Latest \(WatchHistory.completedCap) completed and \(WatchHistory.inProgressCap) in progress.")
+                    Text("Keeps up to \(WatchHistory.completedCap) completed and \(WatchHistory.inProgressCap) in progress.")
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                         .listRowBackground(Color.clear)

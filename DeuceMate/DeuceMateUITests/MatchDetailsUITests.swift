@@ -265,10 +265,10 @@ final class MatchDetailsUITests: XCTestCase {
         // Past Matches description starts collapsed and expands on tap.
         let summaryToggle = app.buttons["archive-summary-toggle"]
         XCTAssertTrue(summaryToggle.waitForExistence(timeout: 5))
-        XCTAssertFalse(anyElement(containing: "Apple Watch keeps the latest").exists,
+        XCTAssertFalse(anyElement(containing: "Apple Watch keeps up to").exists,
                        "Watch storage limits stay collapsed by default")
         summaryToggle.tap()
-        XCTAssertTrue(anyElement(containing: "Apple Watch keeps the latest").waitForExistence(timeout: 5))
+        XCTAssertTrue(anyElement(containing: "Apple Watch keeps up to").waitForExistence(timeout: 5))
         summaryToggle.tap()
 
         // Search stays hidden at the top until pulled down.

@@ -1132,7 +1132,7 @@ struct PastMatchesView: View {
     }
 
     private var archiveDetailsText: String {
-        "Your full history stays here. Apple Watch keeps the latest \(WatchHistory.completedCap) completed and \(WatchHistory.inProgressCap) in progress."
+        "Your full history stays here. Apple Watch keeps up to \(WatchHistory.completedCap) completed and \(WatchHistory.inProgressCap) in progress."
     }
 
     @ViewBuilder
