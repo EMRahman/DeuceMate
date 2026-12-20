@@ -197,10 +197,10 @@ the playing-style notes and Game Plan bullets under KNOW WHO YOU PLAYED.
 
 ### Version 1.5.0 - Doubles player stats, match search and safer backups
 
-**Draft, not final.** Finalise it after the TestFlight part of the
-[manual testing gate](SUBMISSION_REVIEW.md#next-release--manual-testing-gate),
-and take out any line whose feature fails or is deferred. The damaged-archive
-test behind the SAFER BACKUPS lines passed on 20 December 2026 (#260).
+**Final.** The owner finished TestFlight testing of 1.5.0 (19) on 20 December
+2026 on the same devices as 1.4.0, now on iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS (watchOS 26.2.1), and kept every line. The
+damaged-archive test behind the SAFER BACKUPS lines passed the same day (#260).
+Entered on the 1.5.0 version page in App Store Connect.
 
 ```
 Find any match quickly, see who hit the winners and made the errors in doubles, and keep your archive safer.
@@ -686,22 +686,22 @@ App Review Information persists across versions in App Store Connect, so the
 previous submission's text is probably still sitting in the field — check it
 rather than assuming the field is empty.
 
-### 1.5.0 (draft)
+### 1.5.0 (final)
 
-**Draft, not final**, like the 1.5.0 What's New. Fill in the tested devices once
-the TestFlight checks are done. Paste it in place of the 1.4.0 text that App
-Store Connect carries over.
+**Final**, with the 1.5.0 What's New above. Entered in App Store Connect on
+20 December 2026 in place of the 1.4.0 text it carried over. Its first two
+bullets follow the What's New order.
 
 ```
 This is an update to a previously approved app. No new
 permissions, no accounts, no in-app purchases, no ads, no tracking.
 
 WHAT CHANGED IN 1.5.0
+- Both: In Progress matches are listed first. iPhone: pull down on Matches to
+  search by player name and filter by status, storage, type and competition.
 - Both: in doubles, point outcomes can be attributed to an individual player.
   Double faults and aces go to the server automatically; for winners and errors
   the scorer picks the player or skips. Match stats show outcomes by player.
-- Both: In Progress matches are listed first. iPhone: pull down on Matches to
-  search by player name and filter by status, storage, type and competition.
 - Apple Watch keeps the latest 25 completed and 15 unfinished matches
   separately. iPhone "Sync to Watch" now confirms delivery, offers Retry and
   explains when the Watch is full; it is also on an opponent's page.
@@ -734,7 +734,7 @@ HealthKit (Watch at first launch; iPhone for per-point heart rate) and location
 usable with every prompt denied. No ATT, camera, mic, photos, contacts,
 calendar, notifications or Bluetooth.
 
-Devices tested: [fill in after TestFlight testing]
+Devices tested: iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS (watchOS 26.2.1).
 ```
 
 ### 1.4.0 (released)

@@ -28,12 +28,20 @@ Unavailable" screen (#229, kept by #239). Persisted data only gained optional
 fields (`PointStat.doublesOutcomePlayer`, `PendingPointInfo.doublesServer`); the
 Watch AppState schema version stays 7.
 
-**Gate status.** The damaged-archive test passed on 20 December 2026 (#260). The
-rest of the [manual testing gate](#next-release--manual-testing-gate) runs on
-the TestFlight build.
+**Gate status.** The damaged-archive test passed on 20 December 2026 (#260).
+The same day the owner confirmed TestFlight testing of 1.5.0 (19) was done, on
+the same devices as 1.4.0: iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS
+(watchOS 26.2.1). As with 1.4.0, the boxes in the
+[manual testing gate](#next-release--manual-testing-gate) were not confirmed one
+by one, so they are kept as written.
 
-- [ ] Confirm build 19 is unused in App Store Connect.
-- [ ] Install it through TestFlight as an upgrade and work through
+Build 19 was archived from `fd5f410` and uploaded from Xcode Organizer on
+20 December 2026; App Store Connect kept the build number at 19. The version
+page has What's New, Promotional Text, the App Review notes, build 19 and the two
+recaptured screenshots (In Progress first). Not submitted yet.
+
+- [x] Confirm build 19 is unused in App Store Connect.
+- [x] Install it through TestFlight as an upgrade and work through
   [Upgrade over 1.4.0](#upgrade-over-140), the Healthy archive boxes under
   [#246, #247, #249](#246-247-249--archive-safety-archive-diagnostics-and-the-export-reminder),
   [#259](#259--watch-limits-search-and-sync-to-watch),
@@ -43,7 +51,7 @@ the TestFlight build.
 - [ ] Recommended, not gating: the [workout save checks](#workout-save-investigation--9-november-2026)
   and two #175 checks (Sync Now after a resume, Swap between two matches), because
   #256 and #259 touch the same code. 1.4.0 shipped with them unticked.
-- [ ] Take out of What's New any line whose feature fails or is deferred, then
+- [x] Take out of What's New any line whose feature fails or is deferred, then
   finalise the [What's New and App Review notes](APP_STORE_METADATA.md#version-150---doubles-player-stats-match-search-and-safer-backups).
 - [ ] **Privacy policy (its own `[Web]` PR, merged after approval like #201).**
   `privacy.html` doesn't mention the dated damaged copies kept on the iPhone,
@@ -54,8 +62,11 @@ the TestFlight build.
   same PR.
 - [ ] On an iPhone with no Watch, follow the App Review route: manual entry →
   match detail, and Settings › Backup & Transfer › Archive Diagnostics.
-- [ ] In App Store Connect, on the 1.5.0 version page: What's New, App Review
-  notes, the build. Promotional text, keywords and screenshots can stay.
+- [x] In App Store Connect, on the 1.5.0 version page: What's New, App Review
+  notes, the build. Promotional text and two screenshots were updated too
+  (In Progress is listed first); keywords stay.
+- [ ] Answer the new age-rating questions (location sharing, dating) App Store
+  Connect asks for by 15 January 2027.
 - [ ] Submit for review.
 - [ ] Tag the uploaded commit `v1.5.0`.
 
