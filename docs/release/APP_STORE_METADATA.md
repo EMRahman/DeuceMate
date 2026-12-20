@@ -24,26 +24,30 @@ statistics. The submission is the iOS app (`ehsan.DeuceMate`); the watchOS app
 ## Promotional Text (170 characters max)
 
 ```
-Plan for your next opponent with Game Plan, play FAST4, and track who you play, with Apple Watch scoring and AI coaching. Free forever. No ads, no tracking.
+Find any match in seconds, see who hit the winners in doubles, and keep your archive safer. Apple Watch scoring and AI coaching. Free forever. No ads, no tracking.
 ```
 
-**Character count:** 156 characters. Proposed for the 1.4.0 submission. Enter it
-on the 1.4.0 version page so it goes live with that version: it describes 1.4.0
-features, so it must not replace the live text before 1.4.0 is approved.
+**Character count:** 163 characters. Entered on the 1.5.0 version page in
+App Store Connect on 20 December 2026, so it goes live with that version: it
+describes 1.5.0 features, so it must not replace the live text before 1.5.0 is
+approved.
 
-The current live text (since 1.3.0, 4 November 2026): "Now track who you play: head-to-head records, match comparisons and private notes, alongside Apple Watch scoring and AI coaching. Free forever. No ads, no tracking."
+The current live text (since 1.4.0): "Plan for your next opponent with Game Plan, play FAST4, and track who you play, with Apple Watch scoring and AI coaching. Free forever. No ads, no tracking."
+Before that (since 1.3.0, 4 November 2026): "Now track who you play: head-to-head records, match comparisons and private notes, alongside Apple Watch scoring and AI coaching. Free forever. No ads, no tracking."
 Before that (since the 1.1.0 submission, 19 August 2026): "Score on Apple Watch, tag how every point ended, then hand the match to your favourite AI for real coaching. Free forever. No ads, no tracking."
 
-Two deliberate choices carried over from the previous line:
+It leads with the same order as the 1.5.0 What's New: finding matches first,
+then doubles stats by player, then safer backups. Two deliberate choices carried
+over from earlier lines:
 
 - **"AI coaching"**, not "ChatGPT, Claude or Gemini". The Description
   uses the same generic phrasing, and promotional text renders directly
   on top of it — naming the apps in one and not the other reads as an
   oversight. (Naming them is permissible; guideline 2.3.10 is about rival
   *platforms*. This is a consistency choice, not a compliance one.)
-- **"track who you play"** — player details are something the user adds, so
-  the copy says it is something the player does, not something the app infers
-  on its own.
+- **"see who hit the winners"**, following 1.4.0's "track who you play":
+  the scorer chooses who hit each winner or error, so the copy describes what
+  the player sees, not something the app infers on its own.
 
 Promotional text is the **only** App Store copy that can be changed without
 submitting a new version for review, so it is the right home for anything
@@ -199,19 +203,19 @@ and take out any line whose feature fails or is deferred. The damaged-archive
 test behind the SAFER BACKUPS lines passed on 20 December 2026 (#260).
 
 ```
-See who hit the winners and made the errors in doubles, find any match quickly, and keep your archive safer.
-
-NEW: DOUBLES STATS BY PLAYER
-• In doubles, Apple Watch credits double faults and aces to the player who served. For winners and errors, choose who hit the shot, or skip.
-• Match stats on Apple Watch and iPhone show winners and errors for each player.
+Find any match quickly, see who hit the winners and made the errors in doubles, and keep your archive safer.
 
 NEW: FIND MATCHES FASTER
 • Pull down on Matches to search by player, and filter by status, where a match is stored, singles or doubles, and competition.
 • Unfinished matches are listed first on iPhone and Apple Watch.
 
+NEW: DOUBLES STATS BY PLAYER
+• In doubles, Apple Watch credits double faults and aces to the player who served. For winners and errors, choose who hit the shot, or skip.
+• Match stats on Apple Watch and iPhone show winners and errors for each player.
+
 IMPROVED: APPLE WATCH STORAGE
 • Apple Watch keeps your latest 25 completed and 15 unfinished matches separately, so new results never push out a match you haven't finished.
-• Sync to Watch confirms when a match arrives, offers to try again, and tells you when Apple Watch is full. It's also on each opponent's page.
+• Sync to Watch confirms when a match arrives, offers to try again, and tells you when Apple Watch is full. You can also send a match to Apple Watch from an opponent's page.
 
 IMPROVED: SAFER BACKUPS
 • If your match archive on iPhone can't be opened, DeuceMate keeps it on your iPhone and pauses iCloud backup, so your iCloud copy is left unchanged.
@@ -224,7 +228,7 @@ IMPROVED
 No account, subscription, ads, or tracking — just your tennis, on your devices.
 ```
 
-**Character count:** 1,568 characters (including line breaks; under 4,000)
+**Character count:** 1,599 characters (including line breaks; under 4,000)
 
 > **Scope.** The shipping targets are configured as version **1.5.0 (19)**. The
 > comparison baseline is the released `v1.4.0` tag. This is a minor release
