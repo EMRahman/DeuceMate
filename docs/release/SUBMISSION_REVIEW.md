@@ -31,14 +31,14 @@ Watch AppState schema version stays 7.
 **Gate status.** The damaged-archive test passed on 20 December 2026 (#260).
 The same day the owner confirmed TestFlight testing of 1.5.0 (19) was done, on
 the same devices as 1.4.0: iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS
-(watchOS 26.2.1). As with 1.4.0, the boxes in the
+(watchOS 26.6.1). As with 1.4.0, the boxes in the
 [manual testing gate](#next-release--manual-testing-gate) were not confirmed one
 by one, so they are kept as written.
 
 Build 19 was archived from `fd5f410` and uploaded from Xcode Organizer on
 20 December 2026; App Store Connect kept the build number at 19. The version
 page has What's New, Promotional Text, the App Review notes, build 19 and the two
-recaptured screenshots (In Progress first). Not submitted yet.
+recaptured screenshots (In Progress first). Submitted for review on 20 December 2026.
 
 - [x] Confirm build 19 is unused in App Store Connect.
 - [x] Install it through TestFlight as an upgrade and work through
@@ -69,8 +69,11 @@ recaptured screenshots (In Progress first). Not submitted yet.
   (In Progress is listed first); keywords stay.
 - [x] Answer the new age-rating questions (location sharing, dating) App Store
   Connect asks for by 15 January 2027. The owner answered them on 20 December 2026.
-- [ ] Submit for review.
-- [ ] Tag the uploaded commit `v1.5.0`.
+- [x] Submit for review. The owner submitted 1.5.0 (19) on 20 December 2026.
+  The App Review notes as submitted say watchOS 26.2.1; the Watch was on 26.6.1.
+- [x] Tag the uploaded commit `v1.5.0`: an annotated tag on `fd5f410`, pushed on
+  20 December 2026 before this PR merged. Merge #261 only after approval, because
+  it publishes the privacy and support pages.
 
 ## Released — 1.4.0 (build 18)
 

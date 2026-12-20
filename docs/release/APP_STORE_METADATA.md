@@ -198,7 +198,7 @@ the playing-style notes and Game Plan bullets under KNOW WHO YOU PLAYED.
 ### Version 1.5.0 - Doubles player stats, match search and safer backups
 
 **Final.** The owner finished TestFlight testing of 1.5.0 (19) on 20 December
-2026 on the same devices as 1.4.0, now on iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS (watchOS 26.2.1), and kept every line. The
+2026 on the same devices as 1.4.0, now on iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS (watchOS 26.6.1), and kept every line. The
 damaged-archive test behind the SAFER BACKUPS lines passed the same day (#260).
 Entered on the 1.5.0 version page in App Store Connect.
 
@@ -690,7 +690,9 @@ rather than assuming the field is empty.
 
 **Final**, with the 1.5.0 What's New above. Entered in App Store Connect on
 20 December 2026 in place of the 1.4.0 text it carried over. Its first two
-bullets follow the What's New order.
+bullets follow the What's New order. The submitted copy says
+watchOS 26.2.1, a slip: the Watch was on 26.6.1, as below. Correct the field if
+App Store Connect allows it before the next submission.
 
 ```
 This is an update to a previously approved app. No new
@@ -734,7 +736,7 @@ HealthKit (Watch at first launch; iPhone for per-point heart rate) and location
 usable with every prompt denied. No ATT, camera, mic, photos, contacts,
 calendar, notifications or Bluetooth.
 
-Devices tested: iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS (watchOS 26.2.1).
+Devices tested: iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS (watchOS 26.6.1).
 ```
 
 ### 1.4.0 (released)
