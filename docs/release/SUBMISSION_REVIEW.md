@@ -253,9 +253,16 @@ badge only, never to the input gate.
 
 These merged after 1.4.0, so the 1.4.0 approval above doesn't cover them. Tick
 every box before writing release notes for the release after 1.4.0, and record
-the devices and date here. None of it has been tested on a physical iPhone yet.
-The simulator has no iCloud, so the check that matters most, that **the iCloud
+the devices and date here. The simulator has no iCloud, so the check that matters most, that **the iCloud
 copy doesn't change while iCloud is paused**, can only be done on a device.
+
+**Damaged archive: tested 20 December 2026** on iPhone 16 (iOS 27.2.1) with the
+Apple Watch Series 7 (watchOS 26.6.1) connected, Debug build of `main` at
+`c57c222`. Every check passed except the reminder card, which was skipped and is
+unit-tested. The iCloud copy stayed byte-for-byte unchanged for the 32 minutes
+the archive was damaged. Full results, deviations and a `devicectl` recipe:
+[ARCHIVE_SAFETY_DEVICE_TEST_2026-12-20.md](ARCHIVE_SAFETY_DEVICE_TEST_2026-12-20.md).
+The Healthy archive checks were only partly covered.
 
 **Before you start.** On any iPhone with real matches, use Settings › Backup &
 Transfer › Export Match Archive, turn on **Include private notes** (it's off by
@@ -266,7 +273,9 @@ on a spare iPhone or a test Apple ID, with throwaway matches.
 
 **Healthy archive.** A TestFlight build on any iPhone with iCloud signed in.
 
-- [ ] **Archive Diagnostics.** Open Settings › Backup & Transfer › Archive
+- [~] **Archive Diagnostics.** (20 Dec: "No problems found" and iCloud files
+  "Uploaded" seen; the absent Share Report and Damaged Files action not checked.)
+  Open Settings › Backup & Transfer › Archive
   Diagnostics, the last row. **Expected:**
   - the row has no orange "Needs attention", and the screen says "No problems
     found";
@@ -274,7 +283,8 @@ on a spare iPhone or a test Apple ID, with throwaway matches.
     `deletedMatchIDs.json`) with real sizes, dates and "Uploaded" (the simulator
     can only say "unavailable");
   - there's no Share Report and Damaged Files action.
-- [ ] **The report holds no personal data.** Tap Share Report, then open the
+- [x] **The report holds no personal data.** (20 Dec, on the paused-state report:
+  0 names, notes or match IDs.) Tap Share Report, then open the
   `.md` file in Files or Mail. **Expected:** the app and iOS versions, the file
   tables and the accepted values. No player names, notes, scores or device
   identifiers.
@@ -292,12 +302,16 @@ on a spare iPhone or a test Apple ID, with throwaway matches.
 
 **Damaged archive.** A build installed from Xcode on a spare iPhone with iCloud
 signed in. Download Container and Replace Container only work with a build
-installed from Xcode, not TestFlight. The Watch isn't needed for these steps;
+installed from Xcode, not TestFlight. **On iOS 27.2.1 with Xcode 27.2, Download
+Container fails** (EPERM on `Library/SplashBoard/Snapshots`). Use the `devicectl`
+recipe in [ARCHIVE_SAFETY_DEVICE_TEST_2026-12-20.md](ARCHIVE_SAFETY_DEVICE_TEST_2026-12-20.md) instead.
+**Never** use `devicectl … --remove-existing-content` without a verified
+per-file copy: it wipes the whole app container. The Watch isn't needed for these steps;
 use manual entry for new matches.
 
-- [ ] **Note the iCloud files.** In Archive Diagnostics › Files in iCloud, take
+- [x] **Note the iCloud files.** (20 Dec: checksummed from a Mac instead.) In Archive Diagnostics › Files in iCloud, take
   a screenshot of each file's size and modified time.
-- [ ] **Make the damage.**
+- [x] **Make the damage.** (20 Dec: via `devicectl`; record `[0]`.)
   1. In Xcode, open Window › Devices and Simulators, select the iPhone, then
      DeuceMate › gear menu › Download Container…. Keep this download untouched:
      it's the reset.
@@ -306,7 +320,8 @@ use manual entry for new matches.
   3. Change one match's `"matchFormat"` value, for example `"standard"`, to
      `"retiredFormat"`.
   4. Use Replace Container… with the edited copy.
-- [ ] **Paused state.** Launch the app. **Expected:**
+- [x] **Paused state.** (20 Dec: the Watch was connected, so the archive then
+  filled with the Watch's 23 matches.) Launch the app. **Expected:**
   - the archive is empty;
   - under "No Matches Yet" (later, under the Past Matches title), the orange
     "iCloud backup paused — your iCloud copy is unchanged ›" appears;
@@ -316,23 +331,26 @@ use manual entry for new matches.
   - Share Report includes "Damaged copies", whose decoding failure is at
     `[n].matchFormat` with the value `retiredFormat`, followed by the coding-agent
     instructions.
-- [ ] **iCloud stays unchanged.** Add a match with manual entry, force-quit the
+- [x] **iCloud stays unchanged.** (20 Dec: unchanged 5½ min after the save and
+  relaunch, and still at the end of the paused period.) Add a match with manual entry, force-quit the
   app and reopen it. **Expected:**
   - the new match is saved;
   - iCloud is still paused after relaunch;
   - Files in iCloud shows the same sizes and modified times as your screenshot.
     This is the most important check.
-- [ ] **Sharing damaged files.** Tap Share Report and Damaged Files.
+- [x] **Sharing damaged files.** Tap Share Report and Damaged Files.
   **Expected:** a "Share Damaged Files?" alert explaining what the files contain
   comes first. The share sheet then offers the report and
   `matchHistory.json.corrupt-<date>`, and never a copy of `healthData.json`.
-- [ ] **Reminder while paused.** Complete 5 new matches; while paused, every
+- [~] **Reminder while paused.** (20 Dec: card skipped by the owner and covered
+  by `ArchiveExportReminderPolicyTests`; Export Archive while paused verified.) Complete 5 new matches; while paused, every
   completed match counts. **Expected:**
   - the card says "iCloud backup is paused, so they're only on this iPhone… It
     won't include the match data DeuceMate couldn't open…", and never "keeps
     everything";
   - Export Archive saves a file holding only the new matches.
-- [ ] **Reset.** Use Replace Container… with the untouched download and relaunch.
+- [x] **Reset.** (20 Dec: via `devicectl`; backup resumed with 68 matches.) Use
+  Replace Container… with the untouched download and relaunch.
   **Expected:** the original matches are back, there's no paused line, and
   Diagnostics says "No problems found".
   - **Don't reset by deleting only the `.corrupt-<date>` file.** iCloud would
