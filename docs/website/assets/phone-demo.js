@@ -459,19 +459,23 @@
   function row(rec) {
     var b = button("", function () { navigate("detail", rec); }, "phone-match-row");
     b.dataset.focusKey = "phone-match-" + rec.id;
-    var statusText = rec.id === S.liveId ? "Live" : !rec.endTime ? "In Progress" : (rec.stats || []).length ? "Stats" : "Score";
-    var badge = h("span", { class: "phone-row-badge" }, icon(statusText === "In Progress" ? "pause" : statusText === "Stats" ? "stats" : "score"), statusText);
+    // Native badges only what the section doesn't already say: Live, a bare
+    // pause glyph for an unfinished match, and "Score only" when there are
+    // no point stats. Matches with stats carry no badge.
+    var statusText = rec.id === S.liveId ? "Live" : !rec.endTime ? "" : (rec.stats || []).length ? null : "Score only";
+    var badge = statusText == null ? null : statusText === "" ? h("span", { class: "phone-row-badge", "aria-label": "In progress" }, icon("pause")) : h("span", { class: "phone-row-badge" }, icon(statusText === "Live" ? "stats" : "score"), statusText);
     var location = h("span", { class: "phone-row-badge phone-storage-badge", "aria-label": storageLabel(rec), title: storageLabel(rec) });
     if (storageLabel(rec) !== "iPhone only") location.append(icon("watch"));
     if (storageLabel(rec) !== "On Apple Watch only") location.append(icon("phone"));
-    b.append(h("span", { class: "phone-row-top" }, h("span", { class: "phone-row-date" }, window.DeuceMateChronology.describe(rec)), h("span", { class: "phone-row-badges" }, badge, connection.paired ? location : null)),
-      h("strong", { class: "phone-row-score" }, window.DeuceMatePhoneReports.score(rec, "me")),
-      h("span", { class: "phone-row-format" }, rec.endTime ? h("span", { class: "phone-result-badge " + (rec.iWon === true ? "won" : rec.iWon === false ? "lost" : "draw") }, rec.iWon === true ? "Won" : rec.iWon === false ? "Lost" : "Draw") : null, format(rec)));
+    var resultPill = rec.endTime ? h("span", { class: "phone-result-badge " + (rec.iWon === true ? "won" : rec.iWon === false ? "lost" : "draw") }, rec.iWon === true ? "Won" : rec.iWon === false ? "Lost" : "Draw") : null;
+    b.append(h("span", { class: "phone-row-top" }, h("span", { class: "phone-row-date" }, rowDate(rec)), h("span", { class: "phone-row-badges" }, badge, connection.paired ? location : null)),
+      h("span", { class: "phone-row-score-line" }, h("strong", { class: "phone-row-score" }, window.DeuceMatePhoneReports.score(rec, "me")), resultPill));
+    // Players, competition, format and type on one caption line (native MatchTagsCaption detail).
     var tagLine = window.DeuceMatePhoneMatchInfo.displayLine(rec.tags);
-    if (tagLine) {
-      var caption = h("span", { class: "phone-row-caption", "aria-label": tagLine }, icon(rec.matchType === "doubles" ? "people" : "person"), h("span", { class: "phone-row-caption-text" }, tagLine));
-      b.insertBefore(caption, b.querySelector(".phone-row-format"));
-    }
+    var formatText = format(rec);
+    b.append(h("span", { class: "phone-row-caption", "aria-label": [tagLine, formatText].filter(Boolean).join(", ") },
+      tagLine ? icon(rec.matchType === "doubles" ? "people" : "person") : null,
+      h("span", { class: "phone-row-caption-text" }, tagLine || "", h("span", { class: "phone-row-format" }, (tagLine ? " · " : "") + formatText))));
     var actions = button("•••", function () { recordActions(rec); }, "phone-row-menu");
     actions.dataset.focusKey = "phone-actions-" + rec.id;
     actions.setAttribute("aria-label", "Match actions: " + result(rec));
@@ -627,10 +631,15 @@
       button("Open Settings", function () { notify("Would open iPhone Settings here — device settings are simulated in this browser demo."); }, "phone-primary"));
     showSheet("iCloud Drive Unavailable", content, { detent: "medium" });
   }
-  function cloudStatusRow() {
-    if (cloudState === "uploaded") return note("☁ Backed up to iCloud (simulated)");
-    if (cloudState === "pending") return note("☁ Waiting to upload to iCloud (simulated)");
-    return button("☁ iCloud unavailable — stored on iPhone ›", cloudGuide, "phone-cloud-status");
+  function cloudStatusText() {
+    if (cloudState === "uploaded") return "☁ Backed up to iCloud (simulated)";
+    if (cloudState === "pending") return "☁ Waiting to upload to iCloud (simulated)";
+    return "☁ iCloud unavailable — stored on iPhone";
+  }
+  // Native PastMatchesView.rowDateText: "19 Dec 2026 · 20:34", no Finished/Last activity.
+  function rowDate(rec) {
+    var d = new Date(window.DeuceMateChronology.date(rec));
+    return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) + " · " + d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   }
   function exportReminderHasNote(rec) {
     return !!(window.DeuceMatePhoneMatchInfo && String(window.DeuceMatePhoneMatchInfo.getNote(rec.id) || "").trim());
@@ -749,17 +758,22 @@
     var past = sortRecords(all).filter(function (r) { return !live || r.id !== live.id; });
     var inProgress = past.filter(function (r) { return r.iWon == null && r.endTime == null; });
     var completed = past.filter(function (r) { return !(r.iWon == null && r.endTime == null); });
-    // Native shows the compact collapsible summary and iCloud line under the title.
-    var summary = h("details", { class: "phone-note" },
-      h("summary", { style: "cursor:pointer" }, archive.length + " " + (archive.length === 1 ? "match" : "matches") + " kept on iPhone"),
-      h("div", { style: "margin-top:4px" }, "Your full history stays here. Apple Watch keeps up to " + S.COMPLETED_CAP + " completed and " + S.IN_PROGRESS_CAP + " in progress."));
+    // Native: counted section titles, and the iCloud line (expandable to the
+    // Watch limits) once, under the first match section's title.
+    function archiveStatus() {
+      var details = h("details", { class: "phone-note phone-archive-status" },
+        h("summary", { style: "cursor:pointer" }, cloudStatusText()),
+        h("div", { style: "margin-top:4px" }, "Your full history stays on this iPhone. Apple Watch keeps up to " + S.COMPLETED_CAP + " completed and " + S.IN_PROGRESS_CAP + " in progress."),
+        cloudState === "uploaded" || cloudState === "pending" ? null : button("Turn On iCloud Drive…", cloudGuide, "phone-cloud-status"));
+      return details;
+    }
     if (inProgress.length) {
-      out.append(heading("In Progress · " + inProgress.length));
-      if (!completed.length) out.append(summary, cloudStatusRow());
+      out.append(heading("In Progress · " + inProgress.length), archiveStatus());
       out.append(card(inProgress.map(row)));
     }
     if (completed.length || !past.length) {
-      out.append(heading("Past Matches"), summary, cloudStatusRow());
+      out.append(heading(completed.length ? "Past Matches · " + completed.length : "Past Matches"));
+      if (!inProgress.length) out.append(archiveStatus());
       if (completed.length) out.append(card(completed.map(row)));
       else {
         var emptyTitle = connection.activation === "connecting" ? "Connecting to Apple Watch…" : connection.activation === "unavailable" ? "Apple Watch Unavailable" : connection.paired ? "No Matches Yet" : "No Apple Watch Paired";

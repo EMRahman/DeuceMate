@@ -331,7 +331,9 @@ async function testConnectivityAndFailureRetainCache(browser) {
 async function testSettingsSyncAndCloudGuide(browser) {
   const c = await fresh(browser);
   try {
-    await click(c.root.locator('.phone-body'), '☁ iCloud unavailable — stored on iPhone ›');
+    // The iCloud line is now the collapsible archive summary; its fix sits inside.
+    await c.root.locator('.phone-body .phone-archive-status > summary', {hasText: 'iCloud unavailable — stored on iPhone'}).first().click();
+    await click(c.root.locator('.phone-body'), 'Turn On iCloud Drive…');
     const dialog = c.root.locator('.phone-dialog');
     await dialog.getByRole('heading', {name: 'iCloud Drive Unavailable', exact: true}).waitFor();
     check(await dialog.locator('li').count() === 4, 'iCloud guide must retain all four native setup steps');

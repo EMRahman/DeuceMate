@@ -262,7 +262,12 @@ final class MatchDetailsUITests: XCTestCase {
         XCTAssertLessThan(pendingRow.frame.minY, completedRow.frame.minY,
                           "In Progress matches appear above Past Matches")
 
-        // Past Matches description starts collapsed and expands on tap.
+        // Both match sections are counted, like the Watch's history.
+        XCTAssertTrue(anyElement(containing: "In Progress · ").exists)
+        XCTAssertTrue(anyElement(containing: "Past Matches · ").exists)
+
+        // The iCloud line starts collapsed and expands on tap to explain
+        // where matches are kept.
         let summaryToggle = app.buttons["archive-summary-toggle"]
         XCTAssertTrue(summaryToggle.waitForExistence(timeout: 5))
         XCTAssertFalse(anyElement(containing: "Apple Watch keeps up to").exists,

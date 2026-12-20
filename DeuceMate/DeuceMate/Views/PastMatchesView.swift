@@ -271,8 +271,6 @@ struct PastMatchesView: View {
             let results = archiveFilter.results(in: pastRecords, watchIDs: syncService.isPaired ? syncService.onWatchIDs : [])
             let inProgressResults = results.filter(\.isInProgress)
             let completedResults = results.filter { !$0.isInProgress }
-            let pausedBackup = store.iCloudBackupStatus == .pausedDamagedArchive
-            let iCloudShownAbovePastMatches = !inProgressResults.isEmpty && (completedResults.isEmpty || pausedBackup)
 
             if showArchiveSearch || archiveFilter.isActive {
                 archiveSearch
@@ -310,16 +308,12 @@ struct PastMatchesView: View {
                         pastMatchRow(record, archiveIDs: archiveIDs)
                     }
                 } header: {
+                    // The iCloud line sits under the FIRST match section's
+                    // title, once, so a paused backup shows without scrolling.
                     VStack(alignment: .leading, spacing: 4) {
                         Text("In Progress · \(inProgressResults.count)")
                         if !archiveFilter.isActive {
-                            if completedResults.isEmpty {
-                                archiveStatusHeader(includeICloud: true)
-                            } else if pausedBackup {
-                                iCloudStatusLabel
-                                    .font(.footnote)
-                                    .textCase(nil)
-                            }
+                            archiveStatusHeader
                         }
                     }
                 }
@@ -330,13 +324,13 @@ struct PastMatchesView: View {
                         pastMatchRow(record, archiveIDs: archiveIDs)
                     }
                 } header: {
-                    // The summary and iCloud line sit under the title, not in
-                    // the footer, so a paused backup shows without scrolling
-                    // past every match.
+                    // Counted like In Progress (and the Watch's history). The
+                    // iCloud line comes here only when there's no In Progress
+                    // section above.
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Past Matches")
-                        if !archiveFilter.isActive {
-                            archiveStatusHeader(includeICloud: !iCloudShownAbovePastMatches)
+                        Text("Past Matches · \(completedResults.count)")
+                        if !archiveFilter.isActive && inProgressResults.isEmpty {
+                            archiveStatusHeader
                         }
                     }
                 }
@@ -984,7 +978,10 @@ struct PastMatchesView: View {
     private func rowView(for record: MatchRecord, location: MatchStorageLocation) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center) {
-                Text(MatchChronology.caption(record, formatter: Self.dateFormatter))
+                // Date only: the section already says whether the match is
+                // finished or in progress, so "Finished" / "Last activity"
+                // would repeat it.
+                Text(Self.rowDateText(MatchChronology.date(record)))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -994,43 +991,50 @@ struct PastMatchesView: View {
                 }
             }
 
-            if let score = record.isInProgress ? inProgressScoreString(for: record) : scoreString(for: record) {
-                Text(styledScore(score, superSize: 11))
-                    .font(.title3.weight(.bold).monospacedDigit())
-                    .foregroundStyle(.primary)
+            HStack(alignment: .firstTextBaseline) {
+                if let score = record.isInProgress ? inProgressScoreString(for: record) : scoreString(for: record) {
+                    Text(styledScore(score, superSize: 11))
+                        .font(.title3.weight(.bold).monospacedDigit())
+                        .foregroundStyle(.primary)
+                }
+                Spacer(minLength: 8)
+                resultPill(for: record)
             }
 
-            MatchTagsCaption(tags: record.tags, matchType: record.matchType)
+            // Players, competition, format and type on one line.
+            MatchTagsCaption(tags: record.tags, matchType: record.matchType, detail: formatLabel(for: record))
             if let status = syncService.transferStatus[record.id], syncService.isPaired {
                 Label(status.message, systemImage: status.canRetry ? "exclamationmark.circle" : "applewatch")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-
-            HStack(spacing: 8) {
-                if !record.isInProgress && record.iWon == nil {
-                    Text("Draw")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(theme.colors.server)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(theme.colors.server.opacity(0.15)))
-                } else if let won = didWin(record) {
-                    let tint = won ? theme.colors.me : theme.colors.opponent
-                    Text(won ? "Won" : "Lost")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(tint)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(tint.opacity(0.15)))
-                }
-                Text(formatLabel(for: record))
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-            }
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())
+    }
+
+    /// Won / Lost / Draw, on the score line. Nothing while in progress.
+    @ViewBuilder
+    private func resultPill(for record: MatchRecord) -> some View {
+        if !record.isInProgress && record.iWon == nil {
+            pill("Draw", tint: theme.colors.server)
+        } else if let won = didWin(record) {
+            pill(won ? "Won" : "Lost", tint: won ? theme.colors.me : theme.colors.opponent)
+        }
+    }
+
+    private func pill(_ text: String, tint: Color) -> some View {
+        Text(text)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(tint.opacity(0.15)))
+    }
+
+    /// "19 Dec 2026 · 20:34" in the user's locale and clock.
+    static func rowDateText(_ date: Date) -> String {
+        "\(date.formatted(date: .abbreviated, time: .omitted)) · \(date.formatted(date: .omitted, time: .shortened))"
     }
 
     @ViewBuilder
@@ -1043,21 +1047,16 @@ struct PastMatchesView: View {
                 .padding(.vertical, 3)
                 .background(Capsule().fill(theme.colors.server.opacity(0.15)))
         } else if record.isInProgress {
-            Label("In Progress", systemImage: "pause.circle")
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Color(.secondarySystemFill)))
+            // The section title already says "In Progress"; the glyph is enough.
+            badgeCapsule {
+                Image(systemName: "pause.circle")
+                    .accessibilityLabel("In progress")
+            }
         } else if hasPointStats(record) {
-            Label("Stats", systemImage: "chart.bar.fill")
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Color(.secondarySystemFill)))
+            // Most matches have point stats, so only the exception is badged.
+            EmptyView()
         } else {
-            Label("Score", systemImage: "list.number")
+            Label("Score only", systemImage: "list.number")
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 7)
@@ -1122,46 +1121,73 @@ struct PastMatchesView: View {
 
     // MARK: - Helpers
 
-    /// Compact summary shown under the section title; expands on tap to explain
-    /// the Watch's rolling limits without turning the archive header into a wall
-    /// of text.
-    private var archiveCountText: String {
-        let count = store.history.count
-        let noun = count == 1 ? "match" : "matches"
-        return "\(count) \(noun) kept on iPhone"
-    }
-
+    /// Expanded under the iCloud line: where the history lives and the
+    /// Watch's rolling limits.
     private var archiveDetailsText: String {
-        "Your full history stays here. Apple Watch keeps up to \(WatchHistory.completedCap) completed and \(WatchHistory.inProgressCap) in progress."
+        "Your full history stays on this iPhone. Apple Watch keeps up to \(WatchHistory.completedCap) completed and \(WatchHistory.inProgressCap) in progress."
     }
 
+    /// The iCloud line under the first match section's title. It expands on
+    /// tap to explain where matches are kept; when iCloud needs something
+    /// from the user, the expanded part also holds that action. A paused
+    /// backup stays a direct link to Archive Diagnostics: it's the one state
+    /// that must never be a tap away from its fix.
     @ViewBuilder
-    private func archiveStatusHeader(includeICloud: Bool) -> some View {
+    private var archiveStatusHeader: some View {
+        let status = store.iCloudBackupStatus
         VStack(alignment: .leading, spacing: 4) {
-            Button {
-                withAnimation(.snappy) { showArchiveDetails.toggle() }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(archiveCountText)
-                    Image(systemName: showArchiveDetails ? "chevron.up" : "chevron.down")
-                        .font(.caption2.weight(.semibold))
-                }
-                .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("archive-summary-toggle")
-            .accessibilityHint(showArchiveDetails ? "Hides Watch storage limits" : "Shows Watch storage limits")
-
-            if showArchiveDetails {
-                Text(archiveDetailsText)
-                    .foregroundStyle(.secondary)
-            }
-            if includeICloud {
+            if status == .pausedDamagedArchive {
                 iCloudStatusLabel
+            } else {
+                Button {
+                    withAnimation(.snappy) { showArchiveDetails.toggle() }
+                } label: {
+                    HStack(spacing: 4) {
+                        Label(status.text, systemImage: status.systemImage)
+                        Image(systemName: showArchiveDetails ? "chevron.up" : "chevron.down")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .foregroundStyle(iCloudTint(status))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("archive-summary-toggle")
+                .accessibilityHint(showArchiveDetails ? "Hides where matches are kept" : "Shows where matches are kept")
+
+                if showArchiveDetails {
+                    Text(archiveDetailsText)
+                        .foregroundStyle(.secondary)
+                    iCloudAction(status)
+                }
             }
         }
         .font(.footnote)
         .textCase(nil)
+    }
+
+    private func iCloudTint(_ status: ICloudBackupCopy) -> Color {
+        switch status {
+        case .unavailable: return .orange
+        case .pendingRestore: return .blue
+        default: return .secondary
+        }
+    }
+
+    /// The fix for an iCloud state that needs one, shown when the line is
+    /// expanded (the same sheets the line used to open directly).
+    @ViewBuilder
+    private func iCloudAction(_ status: ICloudBackupCopy) -> some View {
+        switch status {
+        case .notBackedUp, .unavailable:
+            Button("Turn On iCloud Drive…") { showICloudGuide = true }
+                .buttonStyle(.plain)
+                .foregroundStyle(.blue)
+        case .pendingRestore:
+            Button("Restore from iCloud…") { showRestorePrompt = true }
+                .buttonStyle(.plain)
+                .foregroundStyle(.blue)
+        default:
+            EmptyView()
+        }
     }
 
     @ViewBuilder

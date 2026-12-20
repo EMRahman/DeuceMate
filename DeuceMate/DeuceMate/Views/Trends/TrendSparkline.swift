@@ -1,5 +1,5 @@
-// TrendSparkline.swift — a compact per-metric row: label, pooled figure,
-// tiny line chart, and a delta chip. Used inline in TrendsSection
+// TrendSparkline.swift — a compact per-metric row: label and pooled figure
+// on one line, tiny line chart, and a delta chip. Used inline in TrendsSection
 // (PastMatchesView's headline row) and, at slightly larger size, inside
 // TrendsView's group charts don't reuse this — TrendChart draws the full
 // multi-series chart there. This view is deliberately dumb: it renders
@@ -85,14 +85,29 @@ struct TrendSparkline: View {
         return series.metric.format(series.pooled)
     }
 
+    private var valueLabel: some View {
+        Text(valueText)
+            .font(.subheadline.monospacedDigit())
+            .foregroundStyle(.secondary)
+    }
+
     var body: some View {
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(series.metric.displayLabel)
-                    .font(.subheadline)
-                Text(valueText)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+            // Name and figure on one line; at large text sizes the figure
+            // drops below rather than truncating the name.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(series.metric.displayLabel)
+                        .font(.subheadline)
+                        .fixedSize()
+                    valueLabel
+                        .fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(series.metric.displayLabel)
+                        .font(.subheadline)
+                    valueLabel
+                }
             }
             Spacer(minLength: 8)
             chart

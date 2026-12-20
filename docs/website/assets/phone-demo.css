@@ -139,7 +139,8 @@ html:has(.companion-demo) { scroll-padding-top:82px; }
 .phone-row-badge .phone-icon { width:12px; height:12px; }
 .phone-storage-badge { gap:2px; }
 .phone-row-score { color:#f5f5f7; font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:0; }
-.phone-row-format { display:flex; align-items:center; gap:6px; color:#626267; font-size:12px; }
+.phone-row-format { color:#626267; }
+.phone-row-score-line { display:flex; justify-content:space-between; align-items:baseline; gap:8px; width:100%; }
 .phone-result-badge { display:inline-flex; align-items:center; border-radius:20px; padding:2px 7px; font-size:11px; font-weight:600; color:#ffb340; background:#ffb34020; }
 .phone-result-badge.won { color:var(--phone-me); background:color-mix(in srgb,var(--phone-me) 15%,transparent); }
 .phone-result-badge.lost { color:var(--phone-opp); background:color-mix(in srgb,var(--phone-opp) 15%,transparent); }
@@ -150,9 +151,9 @@ html:has(.companion-demo) { scroll-padding-top:82px; }
 .phone-trends-card { padding:12px 16px 6px; }
 .phone-trends-locked { display:flex; align-items:center; gap:16px; color:#98989e; padding:3px 0 8px; }
 .phone-trends-locked .phone-icon { width:20px; height:20px; }
-.phone-trend-headline { display:flex; align-items:center; gap:10px; width:100%; margin:0; padding:7px 0; min-height:47px; text-align:left; background:none; }
-.phone-trend-copy { display:grid; gap:2px; margin-right:auto; font-size:15px; }
-.phone-trend-copy small { color:#98989e; font-size:12px; font-variant-numeric:tabular-nums; }
+.phone-trend-headline { display:flex; align-items:center; gap:10px; width:100%; margin:0; padding:5px 0; min-height:32px; text-align:left; background:none; }
+.phone-trend-copy { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:6px; row-gap:2px; margin-right:auto; font-size:15px; }
+.phone-trend-copy small { color:#98989e; font-size:15px; font-variant-numeric:tabular-nums; }
 .phone-trend-headline>svg { width:60px; height:22px; color:var(--phone-me); flex-shrink:0; }
 .phone-trend-delta { width:16px; color:#98989e; }
 .phone-trend-delta.improving { color:#30d158; }.phone-trend-delta.declining { color:#ff6961; }
@@ -505,3 +506,7 @@ html.phone-landscape-lock { overflow:hidden; }
 
 /* Same soft brand halo as .watch-frame so the two devices read as a pair (decorative; neither real device glows). */
 .phone-frame { box-shadow:0 0 0 2px #707479,0 24px 70px #0008,0 0 70px -16px rgba(47,208,138,.4); }
+.phone-archive-status>summary { list-style:none; }
+.phone-archive-status>summary::-webkit-details-marker { display:none; }
+.phone-archive-status>summary::after { content:" ▾"; font-size:11px; }
+.phone-archive-status[open]>summary::after { content:" ▴"; }
