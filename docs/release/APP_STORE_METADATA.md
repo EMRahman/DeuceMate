@@ -191,6 +191,48 @@ the playing-style notes and Game Plan bullets under KNOW WHO YOU PLAYED.
 
 ## What's New (4000 characters max)
 
+### Version 1.5.0 - Doubles player stats, match search and safer backups
+
+**Draft, not final.** Finalise it after the TestFlight part of the
+[manual testing gate](SUBMISSION_REVIEW.md#next-release--manual-testing-gate),
+and take out any line whose feature fails or is deferred. The damaged-archive
+test behind the SAFER BACKUPS lines passed on 20 December 2026 (#260).
+
+```
+See who hit the winners and made the errors in doubles, find any match quickly, and keep your archive safer.
+
+NEW: DOUBLES STATS BY PLAYER
+• In doubles, Apple Watch credits double faults and aces to the player who served. For winners and errors, choose who hit the shot, or skip.
+• Match stats on Apple Watch and iPhone show winners and errors for each player.
+
+NEW: FIND MATCHES FASTER
+• Pull down on Matches to search by player, and filter by status, where a match is stored, singles or doubles, and competition.
+• Unfinished matches are listed first on iPhone and Apple Watch.
+
+IMPROVED: APPLE WATCH STORAGE
+• Apple Watch keeps your latest 25 completed and 15 unfinished matches separately, so new results never push out a match you haven't finished.
+• Sync to Watch confirms when a match arrives, offers to try again, and tells you when Apple Watch is full. It's also on each opponent's page.
+
+IMPROVED: SAFER BACKUPS
+• If your match archive on iPhone can't be opened, DeuceMate keeps it on your iPhone and pauses iCloud backup, so your iCloud copy is left unchanged.
+• Archive Diagnostics in Settings › Backup & Transfer lists your archive files and creates a report you can send for support.
+• DeuceMate reminds you now and then to export a full archive file, which keeps the Health data and private notes iCloud doesn't. You can turn the reminder off in Settings.
+
+IMPROVED
+• AI coaching prompts include the games score before each point, so the AI can place every break of serve.
+
+No account, subscription, ads, or tracking — just your tennis, on your devices.
+```
+
+**Character count:** 1,568 characters (including line breaks; under 4,000)
+
+> **Scope.** The shipping targets are configured as version **1.5.0 (19)**. The
+> comparison baseline is the released `v1.4.0` tag. This is a minor release
+> because doubles outcomes by player, match search and Archive Diagnostics add
+> user-facing features. Versioned archive readers and the Watch's "History
+> Unavailable" screen (#229) aren't listed: users only see them when something
+> is already wrong.
+
 ### Version 1.4.0 - Game Plan, FAST4 and play sessions
 
 **Final.** The owner approved this version for release on 19 November 2026 after
@@ -639,6 +681,57 @@ demo video that has been taken down and names TestFlight `1.0.0 (3)`.
 App Review Information persists across versions in App Store Connect, so the
 previous submission's text is probably still sitting in the field — check it
 rather than assuming the field is empty.
+
+### 1.5.0 (draft)
+
+**Draft, not final**, like the 1.5.0 What's New. Fill in the tested devices once
+the TestFlight checks are done. Paste it in place of the 1.4.0 text that App
+Store Connect carries over.
+
+```
+This is an update to a previously approved app. No new
+permissions, no accounts, no in-app purchases, no ads, no tracking.
+
+WHAT CHANGED IN 1.5.0
+- Both: in doubles, point outcomes can be attributed to an individual player.
+  Double faults and aces go to the server automatically; for winners and errors
+  the scorer picks the player or skips. Match stats show outcomes by player.
+- Both: In Progress matches are listed first. iPhone: pull down on Matches to
+  search by player name and filter by status, storage, type and competition.
+- Apple Watch keeps the latest 25 completed and 15 unfinished matches
+  separately. iPhone "Sync to Watch" now confirms delivery, offers Retry and
+  explains when the Watch is full; it is also on an opponent's page.
+- iPhone: if the on-device match archive cannot be decoded, the app keeps the
+  damaged file on the device (excluded from device backups), starts a fresh
+  archive and pauses its iCloud Drive backup, so the backup is not overwritten.
+  Settings > Backup & Transfer > Archive Diagnostics lists the archive files and
+  can share a report (file names, sizes and versions; no match data, names or
+  notes) through the share sheet. Sharing the damaged files themselves needs a
+  separate confirmation. Nothing is sent automatically.
+- iPhone: an optional reminder to export a full archive file, which keeps
+  Health-derived data and private notes that the iCloud backup leaves out
+  (Settings > Backup & Transfer > Remind Me to Export).
+- iPhone: the AI prompt export's point table includes the games score.
+
+REVIEWING WITHOUT AN APPLE WATCH
+The iPhone app is fully usable on its own. On an iPhone with no Watch paired,
+the Matches screen offers "Enter a match manually" (pencil icon, top left).
+That creates a match you can open, review and export, exercising the archive,
+statistics, points timeline and export flows without any Watch involvement.
+After entering a match or two, pull down on Matches to search and filter.
+Archive Diagnostics is the last row of Settings > Backup & Transfer.
+
+Doubles player attribution, Watch storage limits and Sync to Watch need an
+Apple Watch.
+
+PERMISSIONS
+HealthKit (Watch at first launch; iPhone for per-point heart rate) and location
+(Watch "Check Changeover" compass) are all optional. The app remains fully
+usable with every prompt denied. No ATT, camera, mic, photos, contacts,
+calendar, notifications or Bluetooth.
+
+Devices tested: [fill in after TestFlight testing]
+```
 
 ### 1.4.0 (released)
 

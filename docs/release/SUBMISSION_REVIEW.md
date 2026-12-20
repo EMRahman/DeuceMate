@@ -5,6 +5,60 @@ Current pre-flight review of DeuceMate against the
 focused on upload blockers, likely rejection reasons, and the manual work needed
 in App Store Connect.
 
+## Release candidate — 1.5.0 (build 19)
+
+The iPhone app and embedded Apple Watch app are configured as
+`MARKETING_VERSION = 1.5.0` and `CURRENT_PROJECT_VERSION = 19` in both Debug and
+Release. The baseline is the released `v1.4.0` tag (build 18). Xcode has raised
+the build number at upload before (1.3.0), so record the build App Store Connect
+shows.
+
+This is a minor release, not a patch, because it adds user-facing features:
+- doubles outcomes by player, on the Watch and the iPhone (#256);
+- pull-down match search and filters, with In Progress first on both devices (#259);
+- the Watch keeping 25 completed and 15 unfinished matches, with Sync to Watch
+  receipts, retry and a "Watch is full" message (#259);
+- a reminder to export a full archive (#246);
+- archive safety: a damaged iPhone archive is kept and iCloud backup pauses
+  instead of being overwritten (#247), plus Archive Diagnostics (#249);
+- a games-score column in the AI export's point table (#254).
+
+It also includes versioned archive readers and the Watch's "History
+Unavailable" screen (#229, kept by #239). Persisted data only gained optional
+fields (`PointStat.doublesOutcomePlayer`, `PendingPointInfo.doublesServer`); the
+Watch AppState schema version stays 7.
+
+**Gate status.** The damaged-archive test passed on 20 December 2026 (#260). The
+rest of the [manual testing gate](#next-release--manual-testing-gate) runs on
+the TestFlight build.
+
+- [ ] Confirm build 19 is unused in App Store Connect.
+- [ ] Install it through TestFlight as an upgrade and work through
+  [Upgrade over 1.4.0](#upgrade-over-140), the Healthy archive boxes under
+  [#246, #247, #249](#246-247-249--archive-safety-archive-diagnostics-and-the-export-reminder),
+  [#259](#259--watch-limits-search-and-sync-to-watch),
+  [#256](#256--doubles-outcomes-by-player),
+  [#254](#254--games-score-in-the-ai-export) and
+  [cross-version](#cross-version--the-watch-app-updates-later).
+- [ ] Recommended, not gating: the [workout save checks](#workout-save-investigation--9-november-2026)
+  and two #175 checks (Sync Now after a resume, Swap between two matches), because
+  #256 and #259 touch the same code. 1.4.0 shipped with them unticked.
+- [ ] Take out of What's New any line whose feature fails or is deferred, then
+  finalise the [What's New and App Review notes](APP_STORE_METADATA.md#version-150---doubles-player-stats-match-search-and-safer-backups).
+- [ ] **Privacy policy (its own `[Web]` PR, merged after approval like #201).**
+  `privacy.html` doesn't mention the dated damaged copies kept on the iPhone,
+  Archive Diagnostics, or "Share Report and Damaged Files", which can contain
+  match data, player names and playing-style notes. The App Privacy label stays
+  "Data Not Collected": nothing leaves the device unless the user shares it. The
+  support page's "Match state was lost" can point to Archive Diagnostics in the
+  same PR.
+- [ ] On an iPhone with no Watch, follow the App Review route: manual entry →
+  match detail, and Settings › Backup & Transfer › Archive Diagnostics.
+- [ ] In App Store Connect, on the 1.5.0 version page: What's New, App Review
+  notes, the build. Promotional text, keywords and screenshots can stay.
+- [ ] Submit for review.
+- [ ] Tag the uploaded commit `v1.5.0`.
+
 ## Released — 1.4.0 (build 18)
 
 1.4.0 is live on the App Store. On 20 November 2026 the owner confirmed that
@@ -160,11 +214,15 @@ or assertions weakened to hide a failure.
 
 ## Next release — manual testing gate
 
-**1.4.0:** the owner approved the release on 19 November 2026 after testing on the
-same devices as 1.3.1; see the release candidate section above. The boxes below
-were not confirmed one by one.
+**1.5.0:** confirm every box under [#246, #247, #249](#246-247-249--archive-safety-archive-diagnostics-and-the-export-reminder)
+and the sections after it before finalising the 1.5.0 release notes. Test on the
+TestFlight build of 1.5.0 (19), and record the devices and date in each section.
 
-**Before writing release notes for the release after 1.3.1, confirm that every
+**1.4.0 (shipped):** the owner approved the release on 19 November 2026 after testing on the
+same devices as 1.3.1; see the 1.4.0 section above. The #175 and #174 boxes below
+were not confirmed one by one, and are kept as written.
+
+**Originally: before writing release notes for the release after 1.3.1, confirm that every
 box below is ticked.** Two changes merged since `v1.3.1` have not been tested on a
 physical iPhone and Apple Watch. Xcode can't currently connect to the owner's
 Watch, so test through a TestFlight build. The build number must be higher than
@@ -377,6 +435,73 @@ device:
 
 The pause comes from the dated copy, so the matches still show. The simulator
 can't show iCloud files.
+
+### Upgrade over 1.4.0
+
+Before installing, export the archive with **Include private notes** on and keep
+the file off the phone. Don't downgrade from TestFlight to the App Store 1.4.0:
+a downgrade is one of the realistic ways to damage an archive, and 1.4.0 still
+overwrites iCloud when that happens.
+
+- [ ] Both apps report `1.5.0 (19)` (or the build App Store Connect assigned):
+  Settings › About on iPhone, the foot of the Guide on Apple Watch.
+- [ ] The match count, the newest match, an older match's stats and its Health
+  graph are unchanged.
+- [ ] The Watch keeps every match it had, and its Past Matches lists In Progress
+  first.
+
+### #259 — Watch limits, search and Sync to Watch
+
+- [ ] **Search.** Pull down on Matches to reveal Search players. Combine the
+  status, storage, type and competition filters, then clear them. **Expected:**
+  In Progress sits above Past Matches, and the Watch-limits summary collapses and
+  expands.
+- [ ] **25 completed.** With 25 completed matches on the Watch, complete a parked
+  match. **Expected:** the oldest completed match leaves the Watch but stays on
+  the iPhone, and no unfinished match is dropped.
+- [ ] **Large transfer.** Sync to Watch an old match with many points (it goes by
+  file transfer). **Expected:** the Watch confirms, the row shows it's on both
+  devices, and it can be resumed from Past Matches › In Progress.
+- [ ] **Offline, then deleted.** Sync to Watch while the Watch is unreachable.
+  **Expected:** Retry is offered after 60 seconds. Permanently delete the match
+  while still offline, then reconnect: it never arrives on the Watch.
+- [ ] **15 unfinished.** With 15 unfinished matches on the Watch, Sync to Watch
+  another. **Expected:** the iPhone explains that 15 unfinished matches already
+  fill the Watch.
+- [ ] **Head to Head.** An opponent's page shows each match's Watch status and
+  offers Sync to Watch.
+
+### #256 — doubles outcomes by player
+
+- [ ] **On the Watch,** in a doubles match with outcome tracking on: a double
+  fault and an ace are credited to the server without a question. A winner asks
+  "Who hit the winner?" and an error asks "Who made the error?". Back returns to
+  the outcomes, and Skip leaves the point unassigned.
+- [ ] **From the iPhone,** with iPhone Input on, categorise a point and pick the
+  player. **Expected:** the Watch follows, nothing is scored twice, and undo
+  removes the attribution.
+- [ ] **Stats.** Stats › Outcomes by Player matches the points on both devices.
+  The iPhone Points tab labels attributed points. Skipped points and doubles
+  points recorded before 1.5.0 count only in the team totals.
+- [ ] **Singles** is unchanged: no player step.
+
+### #254 — games score in the AI export
+
+- [ ] Share an AI prompt for a real match. **Expected:** the point table has
+  Games in Set (Me–Opp) and Point Score (Me–Opp), tiebreak points are marked
+  `TB`, and the games score is blank, not 0–0, in a deciding super-tiebreak.
+
+### Cross-version — the Watch app updates later
+
+The Watch app can update after the iPhone app. With automatic app updates off on
+the Watch, keep it on 1.4.0 and update only the iPhone, then the reverse if you
+can.
+
+- [ ] Live scoring, iPhone Input and Sync Now work in both directions, and no
+  match is duplicated or rolled back.
+- [ ] Sync to Watch to a 1.4.0 Watch completes. The Watch's match list confirms
+  it, since a 1.4.0 Watch sends no receipt, and Retry doesn't loop.
+- [ ] A 1.4.0 Watch shows no player step, and the iPhone shows team totals only.
 
 ## Submitted — 1.3.1 (build 15), 4 November 2026
 
