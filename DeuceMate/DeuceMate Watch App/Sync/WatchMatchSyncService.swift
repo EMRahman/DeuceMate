@@ -45,7 +45,6 @@ final class WatchMatchSyncService: NSObject, MatchSyncService, WCSessionDelegate
     /// (which is not in the history store) can keep the tags on its own records.
     var onMatchTagsReceived: ((_ matchID: UUID, _ tags: MatchTags) -> Void)?
     /// Invoked on main, after restoration; never constructs another scoring model.
-    var onResumeRequest: ((WatchResumeRequest, @escaping (WatchResumeReply.Outcome) -> Void) -> Void)?
     var onLiveRequest: ((LiveMatchRequest) -> LiveMatchReply)?
     var onCurrentLiveRecord: (() -> MatchRecord?)?
     private let liveSessionID = UUID()
@@ -99,7 +98,7 @@ final class WatchMatchSyncService: NSObject, MatchSyncService, WCSessionDelegate
     }
 
     /// Push the watch's current set of match IDs to the phone so it can badge each
-    /// match's storage location. Includes protected unfinished matches. Queued on failure so the
+    /// match's storage location. Queued on failure so the
     /// phone's cached manifest eventually catches up even if the watch is
     /// unreachable when the local history changes.
     func sendManifest() {
@@ -277,9 +276,12 @@ final class WatchMatchSyncService: NSObject, MatchSyncService, WCSessionDelegate
         handle(MatchSyncPayloadBuilder.singleRecordPayload(data: data, transferID: id))
     }
 
-    private func sendReceipt(_ id: UUID?, saved: Bool) {
+    private func sendReceipt(_ id: UUID?, saved: Bool, reason: WatchTransferFailureReason? = nil) {
         guard let id else { return }
-        transport.sendControl(MatchSyncPayloadBuilder.watchTransferReceipt(id, saved: saved), queueOnFailure: true)
+        transport.sendControl(
+            MatchSyncPayloadBuilder.watchTransferReceipt(id, saved: saved, reason: reason),
+            queueOnFailure: true
+        )
     }
 
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
@@ -295,20 +297,6 @@ final class WatchMatchSyncService: NSObject, MatchSyncService, WCSessionDelegate
         didReceiveMessage message: [String: Any],
         replyHandler: @escaping ([String: Any]) -> Void
     ) {
-        // Only the interactive delegate accepts resume intent. The normal
-        // background decoder ignores it, even if a stale payload is delivered.
-        if message[MatchSyncKey.resumeRequest] != nil {
-            DispatchQueue.main.async {
-                guard let request = SyncIncomingPayload.resumeRequest(message),
-                      let present = self.onResumeRequest else { replyHandler([:]); return }
-                present(request) { outcome in
-                    let live = outcome == .resumed ? (self.onLiveRequest?(LiveMatchRequest())).map(self.stamped) : nil
-                    let reply = WatchResumeReply(id: request.id, outcome: outcome, live: live)
-                    replyHandler((try? MatchSyncPayloadBuilder.resumeReply(reply)) ?? [:])
-                }
-            }
-            return
-        }
         if let data = message[MatchSyncKey.liveRequest] as? Data {
             DispatchQueue.main.async {
                 let reply: LiveMatchReply
@@ -439,13 +427,12 @@ final class WatchMatchSyncService: NSObject, MatchSyncService, WCSessionDelegate
                     publishLiveState()
                     continue
                 }
-                if !(record.isInProgress && transferID != nil),
-                   let history = historyStore.loadHistoryOrNil(),
+                if let history = historyStore.loadHistoryOrNil(),
                    WatchHistory.needsArchivePush(beforeSaving: record, in: history) {
                     sendFullHistory(history)
                 }
-                let saved = historyStore.receiveFromPhone(record, explicit: transferID != nil)
-                sendReceipt(transferID, saved: saved)
+                let result = historyStore.receiveFromPhone(record)
+                sendReceipt(transferID, saved: result.isSaved, reason: result.failureReason)
                 sendManifest()
                 DispatchQueue.main.async {
                     NotificationCenter.default.post(name: .watchMatchHistoryDidChange, object: nil)

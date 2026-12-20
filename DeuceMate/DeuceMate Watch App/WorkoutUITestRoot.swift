@@ -8,32 +8,20 @@ struct WorkoutUITestRoot: View {
     @StateObject private var model: ScoreViewModel
     private let store: WorkoutUITestStore
     @State private var home = false
-    private let resumeRecord: MatchRecord?
 
     init() {
         let store = WorkoutUITestStore()
         self.store = store
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("workout-ui-\(UUID())")
-        let history = StatsStore(fileURL: directory.appendingPathComponent("history.json"))
-        let model = ScoreViewModel(statsStore: history,
+        let model = ScoreViewModel(statsStore: StatsStore(fileURL: directory.appendingPathComponent("history.json")),
             stateFileURL: directory.appendingPathComponent("state.json"), workoutManager: WorkoutManager(store: store))
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         model.statsTrackingEnabled = false
         model.checkChangeover = false
-        if ProcessInfo.processInfo.arguments.contains("--phone-resume-test") {
-            let record = MatchRecord(startTime: Date(), setScores: [SetScore()], stats: [],
-                                     currentPointsMe: 2, currentServer: .me)
-            history.appendMatch(record)
-            resumeRecord = record
-            _home = State(initialValue: true)
-            model.loadState()
-        } else {
-            resumeRecord = nil
-            model.beginMatchSession()
-            model.currentServer = .me
-            model.syncMatchStart()
-            model.winPoint(player: .me)
-        }
+        model.beginMatchSession()
+        model.currentServer = .me
+        model.syncMatchStart()
+        model.winPoint(player: .me)
         _model = StateObject(wrappedValue: model)
     }
 
@@ -48,14 +36,7 @@ struct WorkoutUITestRoot: View {
                         model.beginMatchSession()
                     }
                 }.accessibilityIdentifier("failWorkoutRecording")
-                if let resumeRecord {
-                    Button("Request") {
-                        model.launchPresentationReady = true
-                        model.offerPhoneResume(WatchResumeRequest(record: resumeRecord)) { result in
-                            if result != .resumed { model.launchPresentationReady = false }
-                        }
-                    }.accessibilityIdentifier("phoneResumeRequest")
-                } else if home {
+                if home {
                     Button("Fail save") { store.session.saveCompletion?(CocoaError(.fileWriteOutOfSpace)) }
                         .accessibilityIdentifier("failWorkoutSave")
                 } else {

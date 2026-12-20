@@ -26,16 +26,33 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
     /// version of each match here and flush it once activation succeeds.
     private var recordsAwaitingActivation: [UUID: MatchRecord] = [:]
 
-    enum TransferStatus: String {
-        case waiting = "Waiting for Watch"
-        case sending = "Syncing…"
-        case unconfirmed = "Sync unconfirmed"
-        case failed = "Sync failed"
-        var canRetry: Bool { self == .unconfirmed || self == .failed }
+    enum TransferStatus: Equatable {
+        case waiting
+        case sending
+        case unconfirmed
+        case failed(WatchTransferFailureReason? = nil)
+
+        var canRetry: Bool {
+            switch self {
+            case .unconfirmed, .failed: return true
+            case .waiting, .sending: return false
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .waiting: return "Waiting for Watch"
+            case .sending: return "Syncing…"
+            case .unconfirmed: return "Sync unconfirmed"
+            case .failed(let reason): return reason?.userMessage ?? "Sync failed"
+            }
+        }
     }
 
     // Match ID → current request. Late results from superseded attempts are ignored.
     private var transferRequests: [UUID: UUID] = [:]
+    // Match ID → every transfer ID handed to WCSession for that match, so delete/retry can cancel queued transfers.
+    private var queuedTransferIDs: [UUID: Set<UUID>] = [:]
     @Published private(set) var transferStatus: [UUID: TransferStatus] = [:]
 
     @Published private(set) var lastSyncDate: Date?
@@ -76,7 +93,7 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
     /// Used to badge each match's storage location. Cached in UserDefaults so the
     /// badge survives relaunch while the watch is unreachable.
     @Published private(set) var watchMatchIDs: Set<UUID> = PhoneMatchSyncService.loadCachedManifest()
-    /// Mirror of the watch's match records (including protected transfers), so matches still
+    /// Mirror of the watch's match records, so matches still
     /// on the watch but removed from the iPhone archive can be shown as full,
     /// tappable rows and restored. Refreshed from the watch's history/manifest
     /// pushes; persisted device-locally (see `mirrorFileURL`) so the rows survive
@@ -237,7 +254,6 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
     /// its archive copy, so the match's badge flips from "both" to "iPhone only".
     /// Queued on failure so the command reaches the watch when it next connects.
     func sendDeleteMatchOnWatch(_ id: UUID) {
-        stopWaitingForResume(id)
         cancelTransfer(id)
         transport.sendControl(
             MatchSyncPayloadBuilder.deleteMatchOnWatch(id),
@@ -253,112 +269,28 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
         sendRecordWhenActivated(record)
     }
 
-    enum ResumeProgress: Equatable {
-        case transferring, confirming, resumed, stopped(String)
-    }
-
-    private struct ResumeAttempt {
-        let request: WatchResumeRequest
-        let record: MatchRecord
-        let update: (ResumeProgress) -> Void
-        var transferID: UUID?
-    }
-    private var resumeAttempt: ResumeAttempt?
-
-    /// Ask the Watch first. A cached manifest may omit a live match or list a
-    /// removed one. Only a fresh "missing" reply can trigger one automatic copy.
-    func resumeOnWatch(_ record: MatchRecord, update: @escaping (ResumeProgress) -> Void) {
-        guard record.isInProgress, resumeAttempt == nil, !isLiveRequestInFlight else {
-            update(.stopped("Another request is in progress. Try again."))
-            return
-        }
-        guard transport.isActivated, transport.isReachable else {
-            update(.stopped("Open DeuceMate on your Watch, then try again."))
-            return
-        }
-        let request = WatchResumeRequest(record: record)
-        resumeAttempt = ResumeAttempt(request: request, record: record, update: update)
-        scheduleAfter(WatchResumeRequest.lifetime, DispatchWorkItem { [weak self] in
-            guard self?.resumeAttempt?.request.id == request.id else { return }
-            self?.finishResume(.stopped("Request expired. Check your Watch before retrying."))
-        })
-        askToResume(request)
-    }
-
-    private func askToResume(_ request: WatchResumeRequest) {
-        guard request.isCurrent(), transport.isReachable, transport.isActivated else {
-            finishResume(.stopped("Open DeuceMate on your Watch and try again."))
-            return
-        }
-        resumeAttempt?.update(.confirming)
-        transport.requestResume(request) { [weak self] reply in
-            DispatchQueue.main.async {
-                guard let self, let attempt = self.resumeAttempt, attempt.request.id == request.id else { return }
-                guard request.isCurrent(), let reply else {
-                    self.finishResume(.stopped("No confirmation. Check your Watch and make sure both apps are updated."))
-                    return
-                }
-                switch reply.outcome {
-                case .resumed:
-                    guard let live = reply.live else { self.finishResume(.stopped("Check your Watch.")); return }
-                    self.applyLiveReply(live)
-                    guard self.liveSessionID == live.sessionID, self.liveState?.record?.id == request.matchID else {
-                        self.finishResume(.stopped("The live match changed. Check your Watch."))
-                        return
-                    }
-                    self.finishResume(.resumed)
-                case .missing:
-                    guard attempt.transferID == nil,
-                          self.store?.tombstoneIDs.contains(request.matchID) != true else {
-                        self.finishResume(.stopped("Match unavailable. Refresh Matches and try again."))
-                        return
-                    }
-                    let archived = self.store?.history.first { $0.id == request.matchID }
-                    guard let current = archived ?? (self.store == nil ? attempt.record : nil),
-                          current.isInProgress, current.checkpointRevision == request.revision else {
-                        self.finishResume(.stopped("Match changed. Reopen it and try again."))
-                        return
-                    }
-                    let transfer = UUID()
-                    self.resumeAttempt?.transferID = transfer
-                    attempt.update(.transferring)
-                    self.startTransfer(current, request: transfer)
-                case .cancelled: self.finishResume(.stopped("Cancelled on Watch."))
-                case .expired: self.finishResume(.stopped("Request expired. Check your Watch."))
-                case .busy: self.finishResume(.stopped("Return to the Watch home or scoring screen and try again."))
-                case .changed: self.finishResume(.stopped("Match changed. Check your Watch before retrying."))
-                case .failed, .unavailable: self.finishResume(.stopped("Couldn’t resume. Check the match on your Watch."))
-                }
-            }
-        }
-    }
-
-    private func finishResume(_ progress: ResumeProgress) {
-        let attempt = resumeAttempt
-        resumeAttempt = nil
-        attempt?.update(progress)
-    }
-
-    func stopWaitingForResume(_ id: UUID) {
-        guard resumeAttempt?.request.matchID == id else { return }
-        finishResume(.stopped("Check your Watch before retrying."))
-    }
-
     private func cancelTransfer(_ id: UUID) {
         recordsAwaitingActivation[id] = nil
         transferRequests[id] = nil
         transferStatus[id] = nil
+        if let queued = queuedTransferIDs.removeValue(forKey: id) {
+            transport.cancelTransfers(withIDs: queued)
+        }
     }
 
-    /// An explicit transfer requests protection on the Watch. Automatic manual
-    /// entry and completion messages use the ordinary record path.
+    /// Explicit Sync to Watch tracks a transfer ID and awaits the Watch's save
+    /// receipt. Automatic manual entry and completion messages use the ordinary
+    /// record path.
     func sendMatchToWatch(_ record: MatchRecord) {
-        guard activeMatchID != record.id, resumeAttempt?.request.matchID != record.id else { return }
+        guard activeMatchID != record.id else { return }
         startTransfer(record, request: UUID())
     }
 
     private func startTransfer(_ record: MatchRecord, request: UUID) {
         let id = record.id
+        if let previous = queuedTransferIDs.removeValue(forKey: id) {
+            transport.cancelTransfers(withIDs: previous)
+        }
         transferRequests[id] = request
         transferStatus[id] = .waiting
         sendRecordWhenActivated(record)
@@ -374,25 +306,17 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
     }
 
     func sendCompletionToWatch(_ record: MatchRecord) {
-        stopWaitingForResume(record.id)
         cancelTransfer(record.id)
         sendRecordWhenActivated(record)
     }
 
-    private func transferFinished(_ request: UUID, saved: Bool) {
+    private func transferFinished(_ request: UUID, saved: Bool, reason: WatchTransferFailureReason? = nil) {
         guard let id = transferRequests.first(where: { $0.value == request })?.key else { return }
         if saved {
             cancelTransfer(id)
             reportedWatchIDs.insert(id)
         } else {
-            transferStatus[id] = .failed
-        }
-        if let attempt = resumeAttempt, attempt.transferID == request {
-            if saved {
-                askToResume(attempt.request)
-            } else {
-                finishResume(.stopped("Transfer failed. Check the Watch and try again."))
-            }
+            transferStatus[id] = .failed(reason)
         }
     }
 
@@ -412,6 +336,7 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
             transport.sendRecordReliable(record)
             return
         }
+        queuedTransferIDs[id, default: []].insert(request)
         scheduleTransferTimeout(id, request: request)
         transferStatus[id] = transport.isReachable ? .sending : .waiting
         transport.sendRecordReliable(record, transferID: request, onQueued: { [weak self] in
@@ -792,7 +717,6 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
     }
 
     func pauseLiveState() {
-        if resumeAttempt != nil { finishResume(.stopped("Check your Watch before retrying.")) }
         liveRequestsPaused = true
         invalidateLiveState()
     }
@@ -1024,14 +948,13 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
                     self.activeMatchID = id
                     self.announcementService?.setMatchLive(true)
                 }
-            case .watchTransferReceipt(let request, let saved):
-                DispatchQueue.main.async { self.transferFinished(request, saved: saved) }
+            case .watchTransferReceipt(let request, let saved, let reason):
+                DispatchQueue.main.async { self.transferFinished(request, saved: saved, reason: reason) }
             case .watchManifest(let ids):
                 DispatchQueue.main.async {
                     // Positive membership also confirms storage on older Watch builds.
                     for id in ids where self.transferRequests[id] != nil {
-                        // A stale manifest cannot authorize a resume prompt.
-                        if self.resumeAttempt?.transferID != self.transferRequests[id] { self.cancelTransfer(id) }
+                        self.cancelTransfer(id)
                     }
                     // §6.1 rule 2: ids newly held since the previous manifest
                     // get any non-nil archive tags, including empty clears,

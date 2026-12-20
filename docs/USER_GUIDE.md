@@ -121,23 +121,13 @@ Everything needed to run a match from setup through completion, without paper or
 
 **Pausing and resuming a match**
 
-Use the Watch's **End Match** action to park unfinished play, then open the saved
-match and choose **Resume this match**. The tennis score continues in the same
+Use the Watch's **End Match** action to park unfinished play, then open **Past
+Matches → In Progress** on your Watch and choose **Resume this match**. If an
+older unfinished match is only on your iPhone, tap **Sync to Watch** from its
+match detail or opponent page first. The tennis score continues in the same
 match. Confirmed resumes appear in Play sessions, point history and the points
 graph; known break durations are shown, and older records may say the duration is
 unknown. Merely reopening the live match or lowering your wrist adds no marker.
-
-To start from iPhone, open an unfinished match in **Matches** or an opponent’s
-**Head-to-Head** history. With DeuceMate open on your paired Watch, tap
-**Resume on Watch** under the score. The iPhone sends a saved copy if needed.
-Check the score and tap **Resume** on your Watch. If another match is in play,
-**Save & Resume** parks that match first. **Cancel** leaves the score unchanged.
-The iPhone opens the live scoreboard when the Watch confirms the selected match.
-You can leave **iPhone Input** off unless you want to score from your phone.
-
-The request expires in 25 seconds. A file transfer may finish later and leave
-the match in **Past Matches → In Progress**. If the request expires, check
-the Watch before trying again. Both devices need the updated app.
 
 Recorded play time excludes explicit parked breaks. Each resumed workout starts
 a new fitness session, with prior steps, distance and calories carried forward.
@@ -387,10 +377,11 @@ collapsed and remembers whether you left it open.
 
 ### Finding past matches
 
-On iPhone, search **Matches** by opponent, doubles partner, month or date.
-Use the filter menu to combine status, match type, competition and, with a
-paired Watch, storage location. **Clear all** restores the full list.
-A live match stays visible separately.
+On iPhone, pull down at the top of **Matches** to reveal search by opponent or
+doubles partner. Use the filter menu to combine status, match type, competition
+and, with a paired Watch, storage location. **Clear all** clears active filters,
+and **Cancel** hides the search bar. Unfinished matches appear in **In Progress**
+above **Past Matches**, while a live match stays visible separately.
 
 ### Adding match details
 
@@ -421,11 +412,11 @@ transfer or save failed. After a minute without confirmation, **Sync unconfirmed
 appears. Check the Watch or tap **Retry** in the match details or opponent’s page.
 
 Open **Past Matches → In Progress** on the Watch to find resumable matches.
-The Watch keeps the latest 25 completed matches (including draws) and 15 regular
-unfinished matches. An unfinished match explicitly sent with **Sync to Watch**
-stays in addition to those 15 until you complete it or remove it. This requires
-the updated app on both devices. An older completed match may fall outside the
-25 completed slots. Your live match is separate and the iPhone keeps its archive.
+The Watch keeps the latest 25 completed matches (including draws) and 15
+unfinished matches. If your Watch already holds 15 newer unfinished matches,
+finish or remove one on the Watch before transferring an older unfinished match.
+An older completed match may likewise fall outside the 25 completed slots. Your
+live match is separate and the iPhone keeps its full archive.
 
 The head-to-head line in Match Info counts your other matches against that
 opponent and leaves out the one you are viewing, so for a completed match it shows

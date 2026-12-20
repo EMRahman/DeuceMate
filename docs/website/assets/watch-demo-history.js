@@ -242,7 +242,6 @@
     return wrap;
   }
   function remove(rec) {
-    S.protectedTransfers.delete(rec.id);
     S.history = S.history.filter(function (r) { return r.id !== rec.id; });
     S.render();
   }
@@ -265,14 +264,14 @@
     section("Completed", S.history.filter(function (r) { return !isInProgress(r); }));
     scroll.appendChild(list);
     scroll.appendChild(h("div", { class: "h-footnote" }, icon("drive", 12),
-      h("span", { text: "Latest " + S.COMPLETED_CAP + " completed and " + S.IN_PROGRESS_CAP + " in progress. Unfinished matches you send with Sync to Watch stay until completed or removed." })));
+      h("span", { text: "Latest " + S.COMPLETED_CAP + " completed and " + S.IN_PROGRESS_CAP + " in progress." })));
     return scroll;
   };
 
   /* ==========================================================================
      Drill-down (MatchStatsView for a saved record)
      ========================================================================== */
-  function resume(rec, confirmed) {
+  function resume(rec) {
     function go() {
       if (rec.endTime!=null) return;
       if (api.active() && S.liveRecordId()===rec.id) { S.popAll(); S.matchPhase="play"; S.push({id:"match"}); return; }
@@ -285,35 +284,11 @@
       setTimeout(function () { S.matchPhase = "play"; S.push({ id: "match" }); }, 450);
     }
     var conflict = api.active() && api.hasProgress() && S.liveRecordId() !== rec.id;
-    if (conflict && !confirmed) {
+    if (conflict) {
       S.showAlert({ title: "Replace current match?", message: "Your current match will be saved as In Progress so you can resume it later.",
         buttons: [{ label: "Cancel", role: "cancel" }, { label: "Replace", role: "destructive", action: go }] });
     } else go();
   }
-
-  S.offerPhoneResume = function (id, connected, reply) {
-    var rec = recById(id), previous = S.liveId, deadline = Date.now() + 25000;
-    if (!rec || !isInProgress(rec) || S.alert || (S.top() && S.top().id !== "match") || api.modalOpen()) {
-      reply("Return to the Watch home or scoring screen and try again."); return;
-    }
-    var conflict = api.active() && api.hasProgress() && previous !== id;
-    var offer = { title: "Resume match?", message: resultLabel(rec) +
-      (conflict ? " · Your current match will be saved in In Progress." : ""),
-      buttons: [
-        { label: "Cancel", role: "cancel", action: function () { S.render(); reply("Cancelled on Watch."); } },
-        { label: conflict ? "Save & Resume" : "Resume", action: function () {
-          if (Date.now() >= deadline || !connected() || previous !== S.liveId || recById(id) !== rec || !isInProgress(rec)) {
-            S.render(); reply("Check your Watch and try again."); return;
-          }
-          resume(rec, true);
-          reply();
-        } }
-      ] };
-    S.showAlert(offer);
-    setTimeout(function () {
-      if (S.alert === offer) { S.dismissAlert(); reply("Request expired. Check your Watch."); }
-    }, 25000);
-  };
 
   function endAtCurrentScore(rec) {
     S.showAlert({ title: "End at current score?", message: "This marks the match completed and it can no longer be resumed. A tied score is saved as a draw.",

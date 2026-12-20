@@ -251,15 +251,41 @@ final class MatchDetailsUITests: XCTestCase {
     func testArchiveSearchAndReset() throws {
         launch()
         let pending = createMatch(gamesMe: 2, complete: false)
-        let search = app.textFields["Search players or dates"]
+        let completed = createMatch(gamesMe: 3, complete: true)
+
+        // In Progress sits above Past Matches even when a completed match is newer.
+        let pendingRow = app.buttons[pending]
+        let completedRow = app.buttons[completed]
+        for _ in 0..<5 where !completedRow.exists { app.swipeUp() }
+        XCTAssertTrue(pendingRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(completedRow.waitForExistence(timeout: 5))
+        XCTAssertLessThan(pendingRow.frame.minY, completedRow.frame.minY,
+                          "In Progress matches appear above Past Matches")
+
+        // Past Matches description starts collapsed and expands on tap.
+        let summaryToggle = app.buttons["archive-summary-toggle"]
+        XCTAssertTrue(summaryToggle.waitForExistence(timeout: 5))
+        XCTAssertFalse(anyElement(containing: "Apple Watch keeps the latest").exists,
+                       "Watch storage limits stay collapsed by default")
+        summaryToggle.tap()
+        XCTAssertTrue(anyElement(containing: "Apple Watch keeps the latest").waitForExistence(timeout: 5))
+        summaryToggle.tap()
+
+        // Search stays hidden at the top until pulled down.
+        let search = app.textFields["Search players"]
+        XCTAssertFalse(search.exists, "Search stays hidden until pulled down")
         for _ in 0..<5 where !search.isHittable { app.swipeDown() }
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText("Singles")
         XCTAssertTrue(app.buttons[pending].waitForExistence(timeout: 5))
         search.typeText(" missing\(token)")
         XCTAssertTrue(app.staticTexts["No matching past matches"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Try another player or filter."].exists)
         app.buttons["Clear all"].tap()
         XCTAssertTrue(app.buttons[pending].waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(waitForNonExistence(search, timeout: 5))
     }
 
     /// Opponent history separates pending and completed records and opens each

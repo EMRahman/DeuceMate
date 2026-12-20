@@ -40,10 +40,13 @@ public protocol MatchSyncSessing: AnyObject {
     func transferFile(at url: URL, metadata: [String: Any]?)
     /// Coalesced latest-state dictionary delivery (survives unreachable peers).
     func updateApplicationContext(_ context: [String: Any]) throws
+    /// Cancel any queued user-info or file transfers carrying one of `transferIDs`.
+    func cancelTransfers(withIDs transferIDs: Set<UUID>)
 }
 
 public extension MatchSyncSessing {
     func updateApplicationContext(_ context: [String: Any]) throws {}
+    func cancelTransfers(withIDs transferIDs: Set<UUID>) {}
 }
 
 public final class MatchSyncTransport {
@@ -177,16 +180,11 @@ public final class MatchSyncTransport {
 
     // MARK: - Control messages
 
-    /// Only a fresh interactive exchange can present a Watch confirmation.
-    public func requestResume(_ request: WatchResumeRequest, completion: @escaping (WatchResumeReply?) -> Void) {
-        guard isActivated, isReachable, request.isCurrent(),
-              let payload = try? MatchSyncPayloadBuilder.resumeRequest(request) else {
-            completion(nil)
-            return
-        }
-        session.sendMessage(payload, replyHandler: {
-            completion(SyncIncomingPayload.resumeReply($0, for: request))
-        }, errorHandler: { _ in completion(nil) })
+    /// Cancels any still-queued user-info or file transfers matching `transferIDs`
+    /// so a deleted or superseded match cannot arrive after a delete command.
+    public func cancelTransfers(withIDs transferIDs: Set<UUID>) {
+        guard isActivated, !transferIDs.isEmpty else { return }
+        session.cancelTransfers(withIDs: transferIDs)
     }
 
     /// Application reply, with no queue or retry. The caller owns its timeout.
@@ -364,6 +362,22 @@ extension WCSession: MatchSyncSessing {
 
     public func transferFile(at url: URL, metadata: [String: Any]?) {
         _ = transferFile(url, metadata: metadata)
+    }
+
+    public func cancelTransfers(withIDs transferIDs: Set<UUID>) {
+        guard !transferIDs.isEmpty else { return }
+        for transfer in outstandingUserInfoTransfers {
+            if let id = SyncIncomingPayload.transferID(transfer.userInfo), transferIDs.contains(id) {
+                transfer.cancel()
+            }
+        }
+        for transfer in outstandingFileTransfers {
+            if let metadata = transfer.file.metadata,
+               let id = SyncIncomingPayload.transferID(metadata),
+               transferIDs.contains(id) {
+                transfer.cancel()
+            }
+        }
     }
 }
 

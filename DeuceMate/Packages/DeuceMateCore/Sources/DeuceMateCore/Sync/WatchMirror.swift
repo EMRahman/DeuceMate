@@ -4,7 +4,7 @@
 // match the user deletes from the phone is discarded there (only a tombstone
 // remains). To still show matches that live on the watch — including ones the
 // user removed from the phone — the iPhone keeps a small, device-local *mirror*
-// of the watch's records (including protected transfers). This file holds the pure
+// of the watch's records. This file holds the pure
 // rules that keep that mirror in step with what the watch reports; the file I/O
 // lives in the app target.
 //

@@ -326,17 +326,6 @@ class ScoreViewModel: ObservableObject {
     @Published var isOnSecondServe: Bool = false
     /// When set to true, HomeView should close the history sheet and open the match view.
     @Published var shouldOpenMatchView: Bool = false
-
-    struct PhoneResumeOffer: Identifiable {
-        let request: WatchResumeRequest
-        let record: MatchRecord
-        let previousID: UUID?
-        let previousRevision: UInt64
-        var id: UUID { request.id }
-    }
-    @Published private(set) var phoneResumeOffer: PhoneResumeOffer?
-    private var phoneResumeReply: ((WatchResumeReply.Outcome) -> Void)?
-
     /// Start of the current active play session (reset each resume/relaunch).
     @Published var sessionStartTime: Date? = nil
     /// Accumulated play seconds from all prior sessions (excludes parked/killed time).
@@ -1646,13 +1635,18 @@ class ScoreViewModel: ObservableObject {
     /// match. A full-history push carries the update without changing the
     /// phone's active-match pointer. Only a successful storage transaction may
     /// report completion or sync; a stale sheet must never recreate a missing ID.
+    /// If moving this record into the completed bucket evicts an older completed
+    /// match, include the evicted record in the push so the phone still archives it.
     @discardableResult
     func endStoredMatchAtCurrentScore(_ record: MatchRecord) -> Bool {
         guard record.isInProgress, currentMatchID != record.id else { return false }
+        let before = statsStore.loadHistoryOrNil()
         guard let savedHistory = statsStore.completeStoredMatch(id: record.id, at: Date()) else {
             return false
         }
-        syncService?.sendFullHistory(savedHistory)
+        let savedIDs = Set(savedHistory.map(\.id))
+        let evicted = before?.filter { !savedIDs.contains($0.id) } ?? []
+        syncService?.sendFullHistory(savedHistory + evicted)
         return true
     }
 
@@ -2033,7 +2027,6 @@ class ScoreViewModel: ObservableObject {
                 prompt: liveWatchPrompt, pendingAttribution: pendingAttribution), message: message)
         }
         guard let action = request.action else { return snapshot() }
-        guard phoneResumeOffer == nil else { return snapshot(message: "Answer the resume request on your Watch.") }
         guard iPhoneInputEnabled else { return snapshot(message: "Enable iPhone Input on the Watch to score here.") }
         guard let id = request.matchID, id == currentMatchID else {
             return snapshot(message: "The Watch is showing a different match. Check the score.")
@@ -2464,56 +2457,5 @@ private class HeadingManager: NSObject, CLLocationManagerDelegate {
     // and the badge degrades gracefully to grey when accuracy is poor.
     func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool {
         return !isLocked
-    }
-}
-
-// MARK: - iPhone-initiated resume
-
-extension ScoreViewModel {
-    private var canOfferPhoneResume: Bool {
-        launchPresentationReady && stateRestorationSucceeded && !stateWritesBlocked
-            && !showStatsView && pendingStatPoint == nil && pendingChangeoverAck == nil
-            && !isChangeoverPending && !needsDoublesTeamServerDecision && !shouldOpenMatchView
-            && (walkthroughIsIdle || (currentMatchID != nil && hasInProgressMatchData && !isMatchComplete()))
-    }
-
-    /// Called on main by the interactive WCSession handler. Only a Watch tap
-    /// can invoke resumeMatch, including when another session needs parking.
-    func offerPhoneResume(_ request: WatchResumeRequest, reply: @escaping (WatchResumeReply.Outcome) -> Void) {
-        guard request.isCurrent() else { reply(.expired); return }
-        guard phoneResumeOffer == nil, canOfferPhoneResume else { reply(.busy); return }
-        if currentMatchID == request.matchID { reply(.resumed); return }
-        guard let history = statsStore.loadHistoryOrNil() else { reply(.failed); return }
-        guard let record = history.first(where: { $0.id == request.matchID }) else { reply(.missing); return }
-        guard record.isInProgress else { reply(.changed); return }
-        guard record.checkpointRevision >= request.revision else { reply(.missing); return }
-        phoneResumeReply = reply
-        phoneResumeOffer = PhoneResumeOffer(request: request, record: record, previousID: currentMatchID,
-                                            previousRevision: checkpointRevision)
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, request.expiresAt.timeIntervalSinceNow)) { [weak self] in
-            self?.dismissPhoneResume(request.id, outcome: .expired)
-        }
-    }
-
-    func dismissPhoneResume(_ id: UUID, outcome: WatchResumeReply.Outcome = .cancelled) {
-        guard phoneResumeOffer?.id == id else { return }
-        let reply = phoneResumeReply
-        phoneResumeReply = nil
-        phoneResumeOffer = nil
-        reply?(outcome)
-    }
-
-    func confirmPhoneResume(_ id: UUID) {
-        guard let offer = phoneResumeOffer, offer.id == id else { return }
-        guard offer.request.isCurrent() else { dismissPhoneResume(id, outcome: .expired); return }
-        guard canOfferPhoneResume, currentMatchID == offer.previousID,
-              checkpointRevision == offer.previousRevision,
-              let history = statsStore.loadHistoryOrNil(),
-              history.first(where: { $0.id == offer.record.id }) == offer.record else {
-            dismissPhoneResume(id, outcome: .changed)
-            return
-        }
-        let saved = resumeMatch(offer.record)
-        dismissPhoneResume(id, outcome: saved && currentMatchID == offer.record.id ? .resumed : .failed)
     }
 }

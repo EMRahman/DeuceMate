@@ -29,7 +29,7 @@ flowchart LR
     W["Apple Watch<br/>owns all match data"]
     P["iPhone<br/>permanent archive"]
     W -- "live checkpoint — the full match record,<br/>re-sent after every point" --> P
-    W -- "full history — all of the watch's<br/>(25 completed + 15 unfinished + protected transfers) matches at once" --> P
+    W -- "full history — all of the watch's<br/>(25 completed + 15 unfinished) matches at once" --> P
     W -- "watch manifest — the list of match IDs<br/>the watch currently holds (drives the<br/>'on watch / on phone' badges)" --> P
     W -- "live match cleared<br/>(completed or parked)" --> P
     W -- "announcement text for the<br/>phone to speak aloud" --> P
@@ -57,26 +57,20 @@ at activation.
 **Individual Sync to Watch.** The iPhone adds a unique `watchTransferID` to
 the existing single-match message, queued user info or large file metadata.
 The Watch reads received files before the callback returns. The same serial
-store transaction merges the record and checks retention across all three
-paths. Unfinished explicit transfers get a Watch-local protection entry.
-The Watch sends `watchTransferSaved` with the request ID after the save attempt
-and publishes its actual manifest. Automatic manual entry and completion
-messages have no transfer ID. Older builds ignore the extra keys.
+store transaction merges the record and checks the 25-completed / 15-unfinished
+limits across all three paths. The Watch sends `watchTransferSaved` (with an
+optional `watchTransferReason` when the 15-unfinished or 25-completed limit
+prevents saving an older match) and publishes its actual manifest. Automatic
+manual entry and completion messages have no transfer ID. Older builds ignore
+the extra keys.
 
 The phone tracks the current attempt per match in memory. A matching success
 receipt or positive manifest confirms presence. A failed attempt allows retry.
 After 60 seconds without confirmation the phone offers retry and can still
 accept a late result until another attempt supersedes it. Transport completion
-alone cannot mark a transfer saved. Relaunch reconciles location via the manifest.
-
-**Resume on Watch.** The iPhone first sends a UUID, target ID, checkpoint
-revision and expiry via an interactive request. Only the Watch delegate with a
-reply handler accepts it. A missing or older copy triggers one explicit transfer.
-Only a matching successful transfer receipt can continue that attempt, within
-the original deadline. A manifest alone cannot resume play. No command is queued.
-After Watch confirmation the matching reply includes a stamped compact live
-snapshot for the scoreboard. Cancellation, expiry and failure do not open it.
-The Watch ignores stale confirmations and rejects a changed live or stored match.
+alone cannot mark a transfer saved. Deleting or completing the match cancels
+any matching queued user-info or file transfers so a stale transfer cannot
+re-add it. Relaunch reconciles location via the manifest.
 
 **Undecodable archive (TECHNICAL_DEBT #18).** Sometimes the iPhone can read its
 archive file but can't decode it, for example when one match holds a value this
@@ -143,8 +137,6 @@ flowchart RL
     P -- "doubles outcome player or Skip<br/>for the current categorization step" --> W
     P -- "delete this match from the watch<br/>(phone keeps its archive copy)" --> W
     P -- "manual entry or explicit transfer" --> W
-    P -- "resumeRequest (interactive only, 25 seconds)" --> W
-    W -- "resumeReply (matching request and live identity)" --> P
     P -- "End at Current Score<br/>(completed archive checkpoint)" --> W
     P -- "match tags update — opponent / partner /<br/>competition only (never a whole record,<br/>never notes)" --> W
     P -- "match type update — Singles ↔ Doubles<br/>on completed matches (metadata only)" --> W

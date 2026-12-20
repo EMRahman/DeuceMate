@@ -11,7 +11,11 @@ public struct MatchArchiveFilter: Equatable, Sendable {
     public init() {}
 
     public var isActive: Bool {
-        !terms.isEmpty || inProgress != nil || onWatch != nil || type != nil || competition != nil
+        !terms.isEmpty || hasFacetFilters
+    }
+
+    public var hasFacetFilters: Bool {
+        inProgress != nil || onWatch != nil || type != nil || competition != nil
     }
 
     private var terms: [String] { query.split(whereSeparator: \.isWhitespace).map(String.init) }
@@ -31,11 +35,6 @@ public struct MatchArchiveFilter: Equatable, Sendable {
             fields.append(tags?.partner?.name ?? "")
             fields.append(tags?.competitionType?.displayLabel ?? "")
             fields.append(record.matchType == .doubles ? "Doubles" : "Singles")
-            for date in Set([record.startTime, MatchChronology.date(record)]) {
-                fields.append(date.formatted(date: .long, time: .omitted))
-                fields.append(date.formatted(date: .numeric, time: .omitted))
-                fields.append(date.formatted(date: .abbreviated, time: .omitted))
-            }
             let text = fields.joined(separator: " ")
             return words.allSatisfy { text.localizedStandardContains($0) }
         }

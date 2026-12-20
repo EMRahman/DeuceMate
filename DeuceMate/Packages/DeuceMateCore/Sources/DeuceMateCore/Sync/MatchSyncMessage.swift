@@ -6,12 +6,11 @@ public enum MatchSyncKey {
     /// Versioned request/reply exchange; commands on this path are never queued.
     public static let liveRequest = "liveRequest"
     public static let liveReply = "liveReply"
-    public static let resumeRequest = "resumeRequest"
-    public static let resumeReply = "resumeReply"
     /// Single `MatchRecord` encoded as JSON `Data`.
     public static let singleMatch = "match"
     public static let watchTransferID = "watchTransferID"
     public static let watchTransferSaved = "watchTransferSaved"
+    public static let watchTransferReason = "watchTransferReason"
     /// Array of `MatchRecord` encoded as JSON `Data` (full-history sync).
     public static let matchHistory = "matchHistory"
     /// Sent by the phone to request the watch's full history.
@@ -23,7 +22,7 @@ public enum MatchSyncKey {
     /// Sent by the watch when a match ends (completed or abandoned) to clear the active match on the phone.
     public static let clearActiveMatch = "clearActiveMatch"
     /// Watch → phone manifest of the match-id UUID strings the watch currently
-    /// holds, JSON-encoded as `[String]`. Includes protected transfers.
+    /// holds, JSON-encoded as `[String]`.
     /// The phone uses it to badge each match
     /// as stored on both devices, the phone only, or the watch only. Sent alongside
     /// every full history push and record checkpoint, and after a watch-side delete.

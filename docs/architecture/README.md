@@ -25,7 +25,7 @@ A tennis-scoring app in **three software components** built with Apple framework
 
 1. **Apple Watch app** — where matches are scored, by swiping. It is the **source of
    truth for live scoring**: scoring rules, undo, serve rotation, tiebreaks and
-   workout tracking. It keeps 25 completed and 15 regular unfinished matches plus explicitly transferred unfinished matches.
+   workout tracking. It keeps the latest 25 completed and 15 unfinished matches.
 2. **iPhone companion app** — a viewer and a **permanent archive**. Live scoreboard,
    spoken score announcements, match history, statistics, graphs, coaching insights,
    and export to AI chat apps. It does not invent points; it receives checkpoints
@@ -44,7 +44,7 @@ flowchart TB
     subgraph WATCH["Apple Watch app — THE SCORER, source of truth"]
         WUI["Scoring screens<br/>swipe to score, live stats,<br/>match setup, history"]
         WVM["Live scoring engine<br/>ScoreViewModel"]
-        WSTORE["Watch match store<br/>JSON file, 25 completed + 15 unfinished + protected transfers"]
+        WSTORE["Watch match store<br/>JSON file, 25 completed + 15 unfinished"]
         WSYNC["Watch sync service"]
         GUIDE["Optional animated guide<br/>disposable Core scripted session"]
         FLAGS["Two watch-local walkthrough flags"]
@@ -123,13 +123,12 @@ should be challenged in review:
 
 1. **The watch owns live scoring.** The phone may send a manual entry,
    restore an archived match or mark a checkpoint complete. The Watch resolves
-   live conflicts using its own score. Resume on Watch requires an interactive
-   request and confirmation on the Watch before changing sessions. Match *details* (opponent / partner names,
+   live conflicts using its own score. Match *details* (opponent / partner names,
    competition type) are phone-edited metadata, not a result: they merge by their
    own clock, travel to the watch on a dedicated tags-only key, and never change
    a score or complete a match. Private notes never leave the iPhone.
-2. **The phone is the permanent archive.** The watch keeps 25 completed,
-   15 regular unfinished and protected unfinished transfers. The phone keeps everything it has ever received in an on-device
+2. **The phone is the permanent archive.** The watch keeps the latest 25 completed
+   and 15 unfinished matches. The phone keeps everything it has ever received in an on-device
    store that the UI always reads from, with a background backup in the user's
    own iCloud Drive. iCloud can restore a newly initialized local archive, but
    after that match data continues one way: watch → phone → iCloud.

@@ -174,39 +174,3 @@ public struct LiveMatchReply: Codable, Equatable {
         self.sequence = sequence
     }
 }
-
-/// Interactive only. Never send this intent via user info, a file or application context.
-public struct WatchResumeRequest: Codable, Equatable {
-    public let id: UUID
-    public let matchID: UUID
-    public let revision: UInt64
-    public let expiresAt: Date
-    public static let lifetime: TimeInterval = 25
-
-    public init(record: MatchRecord, now: Date = Date()) {
-        id = UUID()
-        matchID = record.id
-        revision = record.checkpointRevision
-        expiresAt = now.addingTimeInterval(Self.lifetime)
-    }
-
-    public func isCurrent(at now: Date = Date()) -> Bool {
-        let remaining = expiresAt.timeIntervalSince(now)
-        return remaining > 0 && remaining <= Self.lifetime + 2
-    }
-}
-
-public struct WatchResumeReply: Codable, Equatable {
-    public enum Outcome: String, Codable {
-        case resumed, missing, cancelled, expired, busy, changed, failed, unavailable
-    }
-    public let id: UUID
-    public let outcome: Outcome
-    public let live: LiveMatchReply?
-
-    public init(id: UUID, outcome: Outcome, live: LiveMatchReply? = nil) {
-        self.id = id
-        self.outcome = outcome
-        self.live = live
-    }
-}

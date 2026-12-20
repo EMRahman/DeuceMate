@@ -4,16 +4,15 @@ import Foundation
 public enum WatchHistory {
     public static let completedCap = 25
     public static let inProgressCap = 15
-    /// Normal capacity, excluding explicitly transferred unfinished matches.
+    /// Maximum number of matches retained on the Apple Watch.
     public static let cap = completedCap + inProgressCap
 
     /// Keep one chronological list. A completed draw belongs with other finishes.
-    public static func retained(_ records: [MatchRecord], protectedIDs: Set<UUID> = []) -> [MatchRecord] {
+    public static func retained(_ records: [MatchRecord]) -> [MatchRecord] {
         var completed = 0
         var unfinished = 0
         return records.sorted(by: MatchChronology.newestFirst).filter { record in
             if record.isInProgress {
-                if protectedIDs.contains(record.id) { return true }
                 unfinished += 1
                 return unfinished <= inProgressCap
             }
@@ -40,5 +39,20 @@ public enum WatchHistory {
     public static func recordsForPush(_ records: [MatchRecord], liveMatchID: UUID?) -> [MatchRecord] {
         guard let liveMatchID else { return records }
         return records.filter { $0.id != liveMatchID || !$0.isInProgress }
+    }
+}
+
+/// Optional reason carried on a failed explicit transfer receipt (`watchTransferSaved == false`).
+public enum WatchTransferFailureReason: String, Codable, Equatable, Sendable {
+    case inProgressLimit
+    case completedLimit
+
+    public var userMessage: String {
+        switch self {
+        case .inProgressLimit:
+            return "\(WatchHistory.inProgressCap) unfinished matches on Apple Watch — finish or remove one on your Watch to transfer."
+        case .completedLimit:
+            return "Apple Watch keeps the latest \(WatchHistory.completedCap) completed matches."
+        }
     }
 }

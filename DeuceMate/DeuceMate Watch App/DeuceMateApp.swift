@@ -52,10 +52,6 @@ struct DeuceMateApp: App {
                 // Start WatchConnectivity so completed/in-progress matches
                 // are delivered to the paired iPhone companion app.
                 let sync = WatchMatchSyncService.shared
-                sync.onResumeRequest = { [weak model] request, reply in
-                    guard let model else { reply(.unavailable); return }
-                    model.offerPhoneResume(request, reply: reply)
-                }
                 sync.onLiveRequest = { [weak model] request in
                     model?.handleLiveRequest(request) ?? LiveMatchReply(state: nil, message: "Watch is unavailable.")
                 }

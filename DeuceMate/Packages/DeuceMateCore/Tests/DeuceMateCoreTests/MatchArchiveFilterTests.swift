@@ -19,12 +19,14 @@ final class MatchArchiveFilterTests: XCTestCase {
         XCTAssertEqual(ids(), [])
         filter.query = " renee  SAM league "
         XCTAssertEqual(ids(), [draw.id])
+        XCTAssertFalse(filter.hasFacetFilters)
         for date in [start, end] {
-            filter.query = "Jo " + date.formatted(date: .long, time: .omitted)
-            XCTAssertEqual(ids(), [draw.id])
+            filter.query = date.formatted(date: .long, time: .omitted)
+            XCTAssertEqual(ids(), [])
         }
         filter.query = ""
         filter.onWatch = false
+        XCTAssertTrue(filter.hasFacetFilters)
         XCTAssertEqual(ids(), [pending.id])
         filter.onWatch = true
         filter.inProgress = true

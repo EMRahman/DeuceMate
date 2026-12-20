@@ -176,7 +176,6 @@
     healthPick: { write: true, read: true },
     guideOpen: { tennis: false, padel: false },
     screens: {},            // other files register their sheets here
-    protectedTransfers: new Set(),
     COMPLETED_CAP: 25, IN_PROGRESS_CAP: 15
   };
   api.configure({ health: true }); // keep the live match's HR/kcal/steps in step with the authorised state
@@ -628,12 +627,11 @@
     S.history.forEach(function (r, idx) { if (r.id === rec.id) i = idx; });
     if (i >= 0) rec.resumeEvents = window.DeuceMateSessions.merge(S.history[i].resumeEvents, rec.resumeEvents);
     if (i >= 0) S.history[i] = rec; else S.history.unshift(rec);
-    if (rec.endTime != null || rec.iWon != null) S.protectedTransfers.delete(rec.id);
     S.history.sort(window.DeuceMateChronology.newest);
     var finished = 0, unfinished = 0;
     S.history = S.history.filter(function (r) {
       return r.iWon == null && r.endTime == null
-        ? S.protectedTransfers.has(r.id) || ++unfinished <= S.IN_PROGRESS_CAP : ++finished <= S.COMPLETED_CAP;
+        ? ++unfinished <= S.IN_PROGRESS_CAP : ++finished <= S.COMPLETED_CAP;
     });
   };
   function resetMatch() {

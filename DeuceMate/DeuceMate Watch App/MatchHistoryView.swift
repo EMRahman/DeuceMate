@@ -74,7 +74,7 @@ struct MatchHistoryView: View {
                     if !finished.isEmpty {
                         Section("Completed · \(finished.count)") { historyRows(finished) }
                     }
-                    Text("Latest \(WatchHistory.completedCap) completed and \(WatchHistory.inProgressCap) in progress. Unfinished matches you send with Sync to Watch stay until completed or removed.")
+                    Text("Latest \(WatchHistory.completedCap) completed and \(WatchHistory.inProgressCap) in progress.")
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                         .listRowBackground(Color.clear)

@@ -1,7 +1,7 @@
 // MatchStorageLocation.swift — derives where a match is stored across devices.
 //
 // The phone keeps every match it has ever received; the watch keeps its
-// recent matches plus protected unfinished transfers. Correlating "the same match" across the
+// newest completed and unfinished matches. Correlating "the same match" across the
 // two stores is done purely by `MatchRecord.id`. The watch reports the set of IDs
 // it currently holds via `MatchSyncKey.watchManifest`; this file turns that set
 // plus the phone's own membership into a displayable location.

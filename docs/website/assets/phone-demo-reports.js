@@ -352,11 +352,6 @@
     top.appendChild(scoreRow);
     if (!record.endTime) {
       top.appendChild(el("div", "pr-meta", "ⓘ　 In Progress"));
-      if (phone.connection.paired) {
-        var isLive = (phone.liveRecord() || {}).id === record.id;
-        top.appendChild(phone.button(isLive ? "Open Live Scoreboard" : "Resume on Watch",
-          function () { phone.resumeOnWatch(record); }, "phone-primary"));
-      }
       var endButton=phone.button("End at Current Score", function () { phone.endRecord(record); }, "phone-danger pr-end-match");endButton.setAttribute("aria-label","End at Current Score");top.appendChild(endButton);
     }
     var pwSlot=el("div","pr-pw-slot");top.appendChild(pwSlot);scroll.appendChild(top);

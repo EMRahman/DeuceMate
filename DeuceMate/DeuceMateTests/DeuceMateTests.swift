@@ -12,8 +12,9 @@ import DeuceMateCore
 final class FakePhoneSyncSession: MatchSyncSessing {
     var isActivated = false
     var isReachable = true
-    var resumeResponse: ((WatchResumeRequest) -> WatchResumeReply)?
     private(set) var sentMessages: [[String: Any]] = []
+    private(set) var queuedUserInfos: [[String: Any]] = []
+    private(set) var cancelledTransferIDs: [Set<UUID>] = []
 
     func sendMessage(
         _ message: [String: Any],
@@ -21,15 +22,16 @@ final class FakePhoneSyncSession: MatchSyncSessing {
         errorHandler: ((Error) -> Void)?
     ) {
         sentMessages.append(message)
-        if let request = SyncIncomingPayload.resumeRequest(message), let resumeResponse {
-            replyHandler?((try? MatchSyncPayloadBuilder.resumeReply(resumeResponse(request))) ?? [:])
-        } else {
-            replyHandler?([:])
-        }
+        replyHandler?([:])
     }
 
-    func queueUserInfo(_ userInfo: [String: Any]) {}
+    func queueUserInfo(_ userInfo: [String: Any]) {
+        queuedUserInfos.append(userInfo)
+    }
     func transferFile(at url: URL, metadata: [String: Any]?) {}
+    func cancelTransfers(withIDs transferIDs: Set<UUID>) {
+        cancelledTransferIDs.append(transferIDs)
+    }
 }
 
 struct DeuceMateTests {
@@ -91,59 +93,6 @@ struct DeuceMateTests {
     }
 
     @MainActor
-    @Test func resumeWaitsForSpecificSaveAndOpensOnlyMatchingLiveRecord() async throws {
-        let session = FakePhoneSyncSession()
-        session.isActivated = true
-        let service = PhoneMatchSyncService(scheduleAfter: { _, _ in }, transport: MatchSyncTransport(session: session))
-        let record = Self.liveRecord(id: UUID())
-        var progress: [PhoneMatchSyncService.ResumeProgress] = []
-        session.resumeResponse = { WatchResumeReply(id: $0.id, outcome: .missing) }
-        service.resumeOnWatch(record) { progress.append($0) }
-        await Task.yield()
-        #expect(progress == [.confirming, .transferring])
-        let id = try #require(session.sentMessages.compactMap(SyncIncomingPayload.transferID).first)
-        service.handle([.watchTransferReceipt(UUID(), saved: true)])
-        await Task.yield()
-        #expect(progress.last == .transferring)
-        let state = LiveMatchState(record: record, inputEnabled: false)
-        session.resumeResponse = { WatchResumeReply(id: $0.id, outcome: .resumed,
-            live: LiveMatchReply(state: state, sessionID: UUID(), sequence: 1)) }
-        service.handle([.watchTransferReceipt(id, saved: true)])
-        for _ in 0..<8 where progress.last != .resumed { await Task.yield() }
-        #expect(progress == [.confirming, .transferring, .confirming, .resumed])
-        #expect(service.liveState?.record?.id == record.id)
-        #expect(session.sentMessages.compactMap(SyncIncomingPayload.resumeRequest).count == 2)
-        #expect(session.sentMessages.compactMap(SyncIncomingPayload.transferID).count == 1)
-    }
-
-    @MainActor
-    @Test func resumeOfflineOrExpiredNeverRestartsFromLateTransfer() async throws {
-        let session = FakePhoneSyncSession()
-        session.isActivated = true
-        session.isReachable = false
-        var timeout: DispatchWorkItem?
-        let service = PhoneMatchSyncService(scheduleAfter: { seconds, item in
-            if seconds == WatchResumeRequest.lifetime { timeout = item }
-        }, transport: MatchSyncTransport(session: session))
-        let record = Self.liveRecord(id: UUID())
-        var progress: [PhoneMatchSyncService.ResumeProgress] = []
-        service.resumeOnWatch(record) { progress.append($0) }
-        #expect(session.sentMessages.isEmpty)
-        session.isReachable = true
-        session.resumeResponse = { WatchResumeReply(id: $0.id, outcome: .missing) }
-        service.resumeOnWatch(record) { progress.append($0) }
-        await Task.yield()
-        let transfer = try #require(session.sentMessages.compactMap(SyncIncomingPayload.transferID).first)
-        timeout?.perform()
-        service.handle([.watchTransferReceipt(transfer, saved: true)])
-        await Task.yield()
-        #expect(session.sentMessages.compactMap(SyncIncomingPayload.resumeRequest).count == 1)
-        #expect(service.onWatchIDs.contains(record.id))
-        #expect(!progress.contains(.resumed))
-        #expect(service.activeMatchID == nil)
-    }
-
-    @MainActor
     @Test func explicitTransferTimeoutRetryAndLateReceipts() async throws {
         let session = FakePhoneSyncSession()
         var timeout: DispatchWorkItem?
@@ -170,13 +119,53 @@ struct DeuceMateTests {
         #expect(!service.onWatchIDs.contains(record.id))
         service.handle([.watchTransferReceipt(second, saved: false)])
         await Task.yield()
-        #expect(service.transferStatus[record.id] == .failed)
+        #expect(service.transferStatus[record.id] == .failed(nil))
+        #expect(service.transferStatus[record.id]?.message == "Sync failed")
         service.sendMatchToWatch(record)
         let third = try #require(SyncIncomingPayload.transferID(session.sentMessages[2]))
         service.handle([.watchTransferReceipt(third, saved: true)])
         await Task.yield()
         #expect(service.transferStatus[record.id] == nil)
         #expect(service.onWatchIDs.contains(record.id))
+    }
+
+    @MainActor
+    @Test func inProgressLimitReceiptSurfacesGuidanceForTransfer() async throws {
+        let session = FakePhoneSyncSession()
+        session.isActivated = true
+        let service = PhoneMatchSyncService(
+            scheduleAfter: { _, _ in },
+            transport: MatchSyncTransport(session: session)
+        )
+        let record = Self.liveRecord(id: UUID())
+        service.sendMatchToWatch(record)
+        let transferID = try #require(session.sentMessages.compactMap(SyncIncomingPayload.transferID).first)
+
+        service.handle([.watchTransferReceipt(transferID, saved: false, reason: .inProgressLimit)])
+        await drainMainQueue()
+
+        #expect(service.transferStatus[record.id] == .failed(.inProgressLimit))
+        #expect(service.transferStatus[record.id]?.canRetry == true)
+        #expect(service.transferStatus[record.id]?.message == WatchTransferFailureReason.inProgressLimit.userMessage)
+    }
+
+    @MainActor
+    @Test func deleteMatchOnWatchCancelsQueuedTransfersForThatMatch() throws {
+        let session = FakePhoneSyncSession()
+        session.isActivated = true
+        session.isReachable = false
+        let service = PhoneMatchSyncService(
+            scheduleAfter: { _, _ in },
+            transport: MatchSyncTransport(session: session)
+        )
+        let record = Self.liveRecord(id: UUID())
+        service.sendMatchToWatch(record)
+        let transferID = try #require(session.queuedUserInfos.compactMap(SyncIncomingPayload.transferID).first)
+
+        service.sendDeleteMatchOnWatch(record.id)
+
+        #expect(service.transferStatus[record.id] == nil)
+        #expect(session.cancelledTransferIDs == [[transferID]])
     }
 
     @MainActor

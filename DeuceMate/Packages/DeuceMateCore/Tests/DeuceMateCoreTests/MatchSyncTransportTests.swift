@@ -23,6 +23,7 @@ private final class FakeSyncSession: MatchSyncSessing {
     private(set) var queuedUserInfos: [[String: Any]] = []
     private(set) var transferredFiles: [(url: URL, metadata: [String: Any]?)] = []
     private(set) var applicationContexts: [[String: Any]] = []
+    private(set) var cancelledTransferIDs: [Set<UUID>] = []
     var failApplicationContext = false
 
     func sendMessage(_ message: [String: Any],
@@ -49,6 +50,10 @@ private final class FakeSyncSession: MatchSyncSessing {
             throw NSError(domain: "test.sync", code: 8)
         }
         applicationContexts.append(context)
+    }
+
+    func cancelTransfers(withIDs transferIDs: Set<UUID>) {
+        cancelledTransferIDs.append(transferIDs)
     }
 }
 
@@ -187,27 +192,21 @@ final class MatchSyncTransportTests: XCTestCase {
 
     // MARK: - sendRecordReliable (size-gated)
 
-    func test_resumeIsInteractiveOnlyAndRejectsUnrelatedReplies() throws {
+    func test_cancelTransfers_forwardsOnlyWhenActivatedAndNonEmpty() {
         let session = FakeSyncSession()
         let transport = MatchSyncTransport(session: session)
-        let record = makeRecord()
-        let request = WatchResumeRequest(record: record)
-        let payload = try MatchSyncPayloadBuilder.resumeRequest(request)
-        XCTAssertEqual(SyncIncomingPayload.resumeRequest(payload)?.matchID, record.id)
-        XCTAssertTrue(SyncIncomingPayload.decode(payload).isEmpty)
-        XCTAssertFalse(request.isCurrent(at: request.expiresAt))
-        session.isReachable = false
-        transport.requestResume(request) { XCTAssertNil($0) }
-        XCTAssertTrue(session.sentMessages.isEmpty)
-        session.isReachable = true
-        session.failLiveSend = true
-        transport.requestResume(request) { XCTAssertNil($0) }
-        XCTAssertTrue(session.queuedUserInfos.isEmpty && session.transferredFiles.isEmpty)
-        let wrong = LiveMatchReply(state: LiveMatchState(record: makeRecord(), inputEnabled: false), sessionID: UUID())
-        let reply = WatchResumeReply(id: request.id, outcome: .resumed, live: wrong)
-        XCTAssertNil(SyncIncomingPayload.resumeReply(try MatchSyncPayloadBuilder.resumeReply(reply), for: request))
-        let stale = WatchResumeReply(id: UUID(), outcome: .cancelled)
-        XCTAssertNil(SyncIncomingPayload.resumeReply(try MatchSyncPayloadBuilder.resumeReply(stale), for: request))
+        let id = UUID()
+
+        transport.cancelTransfers(withIDs: [])
+        XCTAssertTrue(session.cancelledTransferIDs.isEmpty)
+
+        session.isActivated = false
+        transport.cancelTransfers(withIDs: [id])
+        XCTAssertTrue(session.cancelledTransferIDs.isEmpty)
+
+        session.isActivated = true
+        transport.cancelTransfers(withIDs: [id])
+        XCTAssertEqual(session.cancelledTransferIDs, [[id]])
     }
 
     func test_explicitTransferPreservesRequestAcrossFallbackAndFile() throws {
@@ -226,8 +225,20 @@ final class MatchSyncTransportTests: XCTestCase {
         XCTAssertEqual(try MatchSyncMessage.decode(Data(contentsOf: file.url)).id, record.id)
         for saved in [false, true] {
             XCTAssertEqual(SyncIncomingPayload.decode(MatchSyncPayloadBuilder.watchTransferReceipt(id, saved: saved)),
-                           [.watchTransferReceipt(id, saved: saved)])
+                           [.watchTransferReceipt(id, saved: saved, reason: nil)])
         }
+        for reason in [WatchTransferFailureReason.inProgressLimit, .completedLimit] {
+            XCTAssertEqual(
+                SyncIncomingPayload.decode(MatchSyncPayloadBuilder.watchTransferReceipt(id, saved: false, reason: reason)),
+                [.watchTransferReceipt(id, saved: false, reason: reason)]
+            )
+        }
+        var unknownReason = MatchSyncPayloadBuilder.watchTransferReceipt(id, saved: false)
+        unknownReason[MatchSyncKey.watchTransferReason] = "futureReason"
+        XCTAssertEqual(
+            SyncIncomingPayload.decode(unknownReason),
+            [.watchTransferReceipt(id, saved: false, reason: nil)]
+        )
     }
 
     func test_sendRecordReliable_reachable_sendsMessage() {
