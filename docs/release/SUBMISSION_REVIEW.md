@@ -53,13 +53,15 @@ recaptured screenshots (In Progress first). Not submitted yet.
   #256 and #259 touch the same code. 1.4.0 shipped with them unticked.
 - [x] Take out of What's New any line whose feature fails or is deferred, then
   finalise the [What's New and App Review notes](APP_STORE_METADATA.md#version-150---doubles-player-stats-match-search-and-safer-backups).
-- [ ] **Privacy policy (its own `[Web]` PR, merged after approval like #201).**
-  `privacy.html` doesn't mention the dated damaged copies kept on the iPhone,
-  Archive Diagnostics, or "Share Report and Damaged Files", which can contain
-  match data, player names and playing-style notes. The App Privacy label stays
-  "Data Not Collected": nothing leaves the device unless the user shares it. The
-  support page's "Match state was lost" can point to Archive Diagnostics in the
-  same PR.
+- [x] **Privacy policy.** Done in this release PR (#261) at the owner's request
+  on 20 December 2026, instead of its own `[Web]` PR. `privacy.html` gained a
+  "Damaged Archive Files & Archive Diagnostics" section (the dated damaged
+  copies, the iCloud pause, Share Report, "Share Report and Damaged Files" and
+  the export reminder), an Archive Diagnostics item under sharing and a summary
+  line. The support page's "Match state was lost" now points to Archive
+  Diagnostics. `docs/website/` publishes when the PR merges, so merge it after
+  approval, like #201. The App Privacy label stays "Data Not Collected": nothing
+  leaves the device unless the user shares it.
 - [ ] On an iPhone with no Watch, follow the App Review route: manual entry →
   match detail, and Settings › Backup & Transfer › Archive Diagnostics.
 - [x] In App Store Connect, on the 1.5.0 version page: What's New, App Review

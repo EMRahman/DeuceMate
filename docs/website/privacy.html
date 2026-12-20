@@ -37,7 +37,7 @@
   <nav class="crumbs"><a href="./">← Support &amp; Home</a></nav>
 
   <h1>Privacy Policy</h1>
-  <p class="meta"><strong>Effective Date:</strong> June 11, 2026 &nbsp;·&nbsp; <strong>Last Updated:</strong> November 20, 2026</p>
+  <p class="meta"><strong>Effective Date:</strong> June 11, 2026 &nbsp;·&nbsp; <strong>Last Updated:</strong> December 20, 2026</p>
 
   <h2>Overview</h2>
   <p>DeuceMate is committed to protecting your privacy. This privacy policy explains how DeuceMate ("the App") handles information.</p>
@@ -93,6 +93,7 @@
     <li>Locked court bearing angle (only when Check Changeover is enabled; cleared on match reset)</li>
     <li>Match details you choose to add on iPhone: names, optional tennis playing-style details (handedness, backhand, play style) and optional playing style notes you choose to enter for opponents or partners, and a match's competition type (Friendly, League, Tournament or Practice)</li>
     <li>Private match notes you choose to write on iPhone, which are kept separately and are <strong>not</strong> backed up (see "Match Details, Player Names &amp; Private Notes" below)</li>
+    <li>A dated copy of any match-archive file the iPhone app can't open (see "Damaged Archive Files &amp; Archive Diagnostics" below)</li>
   </ul>
   <p>This data:</p>
   <ul>
@@ -138,6 +139,19 @@
     <li>Are deleted when you permanently delete their match. Forgetting a player does not edit note text that may mention them; when you forget a player, DeuceMate offers to delete the notes on that player's matches.</li>
   </ul>
 
+  <h2>Damaged Archive Files &amp; Archive Diagnostics</h2>
+  <p>If the iPhone app finds that a file in its match archive can't be opened — for example after an app update that can't read it — it does not delete or overwrite that file:</p>
+  <ul>
+    <li>It keeps the file on your iPhone as a dated copy, which it never deletes on its own and marks for exclusion from device backups. The copy holds whatever the file held: match scores and statistics, player names, playing style notes and, in files from older versions, HealthKit-derived measurements. Private match notes are kept in their own file and are never part of it.</li>
+    <li>When it keeps such a copy, DeuceMate pauses its iCloud Drive backup copy and doesn't restore from it until the copy is recovered, so the copy already in your iCloud Drive stays as it was. A later app update that can read the file brings its matches back and resumes the backup.</li>
+  </ul>
+  <p><strong>Archive Diagnostics</strong>, in Settings → Backup &amp; Transfer, lists the archive files on your iPhone and in your iCloud Drive. It reads those files only on your device and sends nothing anywhere by itself. Two optional ways to share are there:</p>
+  <ul>
+    <li><strong>Share Report</strong> creates a text report and opens the standard iOS share sheet. The report contains file names, sizes, dates, fingerprints (SHA-256 hashes), the app and iOS versions, and the technical reason a file couldn't be opened (the position in the file and the value that was rejected). It contains no match scores, player names or notes.</li>
+    <li><strong>Share Report and Damaged Files</strong> (shown only when a damaged copy exists) adds the damaged copies themselves, after you confirm a warning that they contain your scores, player names and playing style notes, and may contain health measurements in files from older versions. Private match notes and the separate HealthKit-derived file are never included. Share them only with DeuceMate support or a tool you trust; once shared, the recipient you chose handles them.</li>
+  </ul>
+  <p>DeuceMate may also remind you on the Matches screen, from time to time, to export a full archive file, because that file keeps the health data and private notes the iCloud Drive copy leaves out. The reminder uses a count and dates stored only on your iPhone, exports nothing itself, and can be turned off in Settings → Backup &amp; Transfer.</p>
+
   <h2>iPhone Companion App &amp; WatchConnectivity</h2>
   <p>DeuceMate includes an iPhone companion app. When both the Apple Watch app and iPhone app are installed, match data is automatically synced between your Apple Watch and iPhone using <strong>Apple's WatchConnectivity framework</strong>.</p>
   <p>This sync is:</p>
@@ -155,6 +169,7 @@
     <li><strong>AI Coaching prompt</strong> — You can generate a coaching prompt built from your match statistics and the match's competition type, optional tennis playing-style details (handedness, backhand, play style), and head-to-head record, and copy it to the clipboard or open it in a third-party AI app you already have installed (such as ChatGPT, Claude, or Gemini). Player names are included unless you switch them off; your private note is left out unless you switch it on for that prompt.</li>
     <li><strong>Game plan</strong> — From an opponent's page you can prepare a game plan: a text summary of the singles matches you recorded against that player, which you can copy, share or open in a third-party AI app you choose. DeuceMate prepares it on your iPhone and never sends it anywhere itself. It includes player names and playing style notes unless you switch them off, and your private notes only if you switch them on and confirm which ones, after seeing their exact text. Heart rate, steps, calories and other health data are never included in a game plan.</li>
     <li><strong>Manual archive backup</strong> — From Settings → Backup &amp; Transfer you can create a full match-archive file and save or share it using a location you choose. It includes player names; private notes are included only if you switch on <strong>Include private notes</strong>.</li>
+    <li><strong>Archive Diagnostics</strong> — From Settings → Backup &amp; Transfer → Archive Diagnostics you can share a report about your archive files and, after a separate confirmation, any damaged copies of them, as described in "Damaged Archive Files &amp; Archive Diagnostics" above.</li>
   </ul>
   <p>Important points about these features:</p>
   <ul>
@@ -201,6 +216,7 @@
       <li>✅ DeuceMate's automatic iCloud Drive archive excludes HealthKit-derived measurements</li>
       <li>✅ Opponent/partner names and playing style notes you type stay in your own archive and its backups; private notes stay on your iPhone only and are never backed up or shared automatically</li>
       <li>✅ Match, manual-backup, and AI/LLM exports are user-initiated and may include HealthKit-derived measurements; the selected recipient or service then governs that data</li>
+      <li>✅ An archive file the app can't open is kept on your iPhone, not deleted, and your iCloud copy is left unchanged; Archive Diagnostics shares a report or damaged files only when you choose to</li>
     </ul>
   </div>
 
