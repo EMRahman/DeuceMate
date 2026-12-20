@@ -28,8 +28,6 @@ struct MatchStatsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var setFilter: SetFilter = .all
     @State private var showResumeConflictAlert = false
-    @State private var showEndAtCurrentScoreConfirmation = false
-    @State private var showEndAtCurrentScoreError = false
     @State private var showConvertMatchTypeConfirmation = false
     @State private var showConvertMatchTypeError = false
 
@@ -151,7 +149,9 @@ struct MatchStatsView: View {
                 }
 
                 // Surfaced right under the score so an in-progress match can be
-                // resumed without scrolling past the stats below.
+                // resumed without scrolling past the stats below. Explicit early
+                // completion ("End at Current Score") lives on iPhone only so it
+                // cannot be tapped accidentally while resuming on the Watch.
                 if let record = resumableRecord, record.isInProgress {
                     Button {
                         if hasConflictingLiveMatch {
@@ -168,17 +168,6 @@ struct MatchStatsView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(.green)
                     .padding(.vertical, 4)
-
-                    Button(role: .destructive) {
-                        showEndAtCurrentScoreConfirmation = true
-                    } label: {
-                        Label("End at Current Score", systemImage: "stop.circle.fill")
-                            .font(.caption.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 4)
-                    }
-                    .buttonStyle(.bordered)
-                    .padding(.bottom, 4)
                 }
 
                 if shouldShowStatControls && availableSetFilters.count > 1 {
@@ -246,28 +235,6 @@ struct MatchStatsView: View {
             }
         } message: {
             Text("Your current match will be saved as In Progress so you can resume it later.")
-        }
-        .confirmationDialog(
-            "End at current score?",
-            isPresented: $showEndAtCurrentScoreConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("End at Current Score", role: .destructive) {
-                if let record = resumableRecord,
-                   viewModel.endStoredMatchAtCurrentScore(record) {
-                    dismiss()
-                } else {
-                    showEndAtCurrentScoreError = true
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This marks the match completed and it can no longer be resumed. A tied score is saved as a draw.")
-        }
-        .alert("Unable to Complete Match", isPresented: $showEndAtCurrentScoreError) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("The saved match could not be updated. Reopen Match History and try again.")
         }
         .confirmationDialog(
             "Change to \(convertibleTargetTypeLabel)?",

@@ -56,6 +56,53 @@ private final class MatchRowFrameCache {
     }
 }
 
+/// Reveals the top search bar when the user pulls down at the top of the list.
+/// Requiring an active drag prevents initial layout or bounce-back from opening
+/// search unexpectedly.
+private struct PullToRevealSearchModifier: ViewModifier {
+    @Binding var isRevealed: Bool
+    @Binding var isDragging: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content
+                .onScrollPhaseChange { _, newPhase in
+                    isDragging = newPhase == .interacting
+                }
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top
+                } action: { _, overscroll in
+                    if isDragging && !isRevealed && overscroll <= -24 {
+                        withAnimation(.snappy) { isRevealed = true }
+                    }
+                }
+        } else {
+            content
+        }
+    }
+}
+
+struct WatchTransferControl: View {
+    @EnvironmentObject private var syncService: PhoneMatchSyncService
+    let record: MatchRecord
+    let idleText: String
+
+    var body: some View {
+        let status = syncService.transferStatus[record.id]
+        Label(status?.message ?? idleText, systemImage: status == nil ? "iphone" : "applewatch")
+        Spacer()
+        if status == nil || status?.canRetry == true {
+            Button(status == nil ? "Sync to Watch" : "Retry") {
+                syncService.sendMatchToWatch(record)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("watch-transfer-\(record.id.uuidString)")
+        } else {
+            ProgressView().controlSize(.small)
+        }
+    }
+}
+
 struct PastMatchesView: View {
     @EnvironmentObject private var store: PhoneStatsStore
     @EnvironmentObject private var syncService: PhoneMatchSyncService
@@ -66,6 +113,11 @@ struct PastMatchesView: View {
     @Environment(\.requestReview) private var requestReview
     @Environment(\.scenePhase) private var scenePhase
 
+    @State private var archiveFilter = MatchArchiveFilter()
+    @State private var showArchiveSearch = false
+    @State private var isListDragging = false
+    @State private var showArchiveDetails = false
+    @FocusState private var isSearchFieldFocused: Bool
     @State private var selected: MatchRecord?
     @State private var reviewPrompt = ReviewPromptCoordinator()
     @State private var showSettings = false
@@ -105,6 +157,82 @@ struct PastMatchesView: View {
         return f
     }()
 
+    private var archiveSearch: some View {
+        Section {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search players", text: $archiveFilter.query)
+                    .focused($isSearchFieldFocused)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                if !archiveFilter.query.isEmpty {
+                    Button("Clear search", systemImage: "xmark.circle.fill") { archiveFilter.query = "" }
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(.secondary)
+                        .buttonStyle(.borderless)
+                }
+                Menu {
+                    Picker("Status", selection: $archiveFilter.inProgress) {
+                        Text("All statuses").tag(nil as Bool?)
+                        Text("In Progress").tag(true as Bool?)
+                        Text("Completed").tag(false as Bool?)
+                    }
+                    if syncService.isPaired {
+                        Picker("Storage", selection: $archiveFilter.onWatch) {
+                            Text("All devices").tag(nil as Bool?)
+                            Text("On Watch").tag(true as Bool?)
+                            Text("iPhone Only").tag(false as Bool?)
+                        }
+                    }
+                    Picker("Match type", selection: $archiveFilter.type) {
+                        Text("All types").tag(nil as MatchType?)
+                        Text("Singles").tag(MatchType.singles as MatchType?)
+                        Text("Doubles").tag(MatchType.doubles as MatchType?)
+                    }
+                    Picker("Competition", selection: $archiveFilter.competition) {
+                        Text("All competitions").tag(nil as CompetitionType?)
+                        ForEach(CompetitionType.allCases) { competition in
+                            Text(competition.displayLabel).tag(competition as CompetitionType?)
+                        }
+                    }
+                } label: {
+                    Label(
+                        "Filter matches",
+                        systemImage: archiveFilter.hasFacetFilters
+                            ? "line.3.horizontal.decrease.circle.fill"
+                            : "line.3.horizontal.decrease.circle"
+                    )
+                    .labelStyle(.iconOnly)
+                }
+                .menuStyle(.borderlessButton)
+                Button("Cancel") {
+                    isSearchFieldFocused = false
+                    archiveFilter = MatchArchiveFilter()
+                    withAnimation(.snappy) { showArchiveSearch = false }
+                }
+                .font(.subheadline)
+                .buttonStyle(.borderless)
+            }
+            if archiveFilter.isActive {
+                let labels = [
+                    archiveFilter.inProgress.map { $0 ? "In Progress" : "Completed" },
+                    archiveFilter.onWatch.map { $0 ? "On Watch" : "iPhone Only" },
+                    archiveFilter.type.map { $0 == .singles ? "Singles" : "Doubles" },
+                    archiveFilter.competition?.displayLabel
+                ].compactMap { $0 }
+                HStack {
+                    if !labels.isEmpty {
+                        Text(labels.joined(separator: " · ")).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Clear all") { archiveFilter = MatchArchiveFilter() }
+                        .buttonStyle(.borderless)
+                }
+                .font(.subheadline)
+            }
+        }
+    }
+
     /// The archive list, extracted from `body`.
     ///
     /// `body` had grown large enough that the Swift type-checker gave up on it
@@ -128,7 +256,7 @@ struct PastMatchesView: View {
                   }
                 : []
             // store.history is already newest-first; only combine and
-            // re-sort when there are watch-only rows (rare; ≤10), so the
+            // re-sort when there are watch-only rows (rare), so the
             // common path skips re-sorting the whole archive each render.
             let pastRecords: [MatchRecord] = watchOnly.isEmpty
                 ? store.history.filter { $0.id != activeID }
@@ -140,6 +268,16 @@ struct PastMatchesView: View {
             let compactLive = syncService.liveState?.record
             let hasLiveMatch = liveSectionDisplayRecord(stored: storedLive, live: compactLive) != nil
 
+            let results = archiveFilter.results(in: pastRecords, watchIDs: syncService.isPaired ? syncService.onWatchIDs : [])
+            let inProgressResults = results.filter(\.isInProgress)
+            let completedResults = results.filter { !$0.isInProgress }
+            let pausedBackup = store.iCloudBackupStatus == .pausedDamagedArchive
+            let iCloudShownAbovePastMatches = !inProgressResults.isEmpty && (completedResults.isEmpty || pausedBackup)
+
+            if showArchiveSearch || archiveFilter.isActive {
+                archiveSearch
+            }
+
             // Periodic manual archive export reminder — first section above
             // Trends when due, hidden while a live match is active, while a
             // restore prompt is open, or on the dismissal that requested a
@@ -149,9 +287,10 @@ struct PastMatchesView: View {
             // Trends — reads store.history directly, not pastRecords,
             // since watch-mirror rows may carry no stats (§6.1 of
             // docs/features/PERFORMANCE_TRENDS_PLAN.md).
-            TrendsSection(records: store.history)
-
-            OpponentsSection(records: store.history, forgotten: store.forgottenPlayers)
+            if !archiveFilter.isActive {
+                TrendsSection(records: store.history)
+                OpponentsSection(records: store.history, forgotten: store.forgottenPlayers)
+            }
 
             // Live Match section
             liveMatchSection(activeID: activeID, pastRecordsEmpty: pastRecords.isEmpty)
@@ -159,10 +298,35 @@ struct PastMatchesView: View {
             // Past Matches — the phone archive plus matches still on the
             // watch but removed from the phone (rendered from the watch
             // mirror, badged "On Apple Watch only"). Mirror rows are
-            // hidden when no watch is paired.
-            if !pastRecords.isEmpty {
+            // hidden when no watch is paired. In-progress matches appear first
+            // in their own section, matching the Watch history layout.
+            if results.isEmpty && archiveFilter.isActive {
+                ContentUnavailableView("No matching past matches", systemImage: "magnifyingglass",
+                                       description: Text("Try another player or filter."))
+            }
+            if !inProgressResults.isEmpty {
                 Section {
-                    ForEach(pastRecords) { record in
+                    ForEach(inProgressResults) { record in
+                        pastMatchRow(record, archiveIDs: archiveIDs)
+                    }
+                } header: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("In Progress · \(inProgressResults.count)")
+                        if !archiveFilter.isActive {
+                            if completedResults.isEmpty {
+                                archiveStatusHeader(includeICloud: true)
+                            } else if pausedBackup {
+                                iCloudStatusLabel
+                                    .font(.footnote)
+                                    .textCase(nil)
+                            }
+                        }
+                    }
+                }
+            }
+            if !completedResults.isEmpty {
+                Section {
+                    ForEach(completedResults) { record in
                         pastMatchRow(record, archiveIDs: archiveIDs)
                     }
                 } header: {
@@ -171,18 +335,26 @@ struct PastMatchesView: View {
                     // past every match.
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Past Matches")
-                        Group {
-                            Text(archiveSummaryText)
-                            iCloudStatusLabel
+                        if !archiveFilter.isActive {
+                            archiveStatusHeader(includeICloud: !iCloudShownAbovePastMatches)
                         }
-                        .font(.footnote)
-                        .textCase(nil)
                     }
                 }
             }
         }
         .listStyle(.insetGrouped)
+        .scrollDismissesKeyboard(.immediately)
+        .modifier(PullToRevealSearchModifier(isRevealed: $showArchiveSearch, isDragging: $isListDragging))
+        .accessibilityAction(named: "Search matches") {
+            withAnimation(.snappy) { showArchiveSearch = true }
+        }
+        .onChange(of: syncService.isPaired) { _, paired in
+            if !paired { archiveFilter.onWatch = nil }
+        }
         .refreshable {
+            if #unavailable(iOS 18.0) {
+                withAnimation(.snappy) { showArchiveSearch = true }
+            }
             syncService.requestFullHistorySync()
         }
         .onPreferenceChange(MatchRowFramePreferenceKey.self) { frames in
@@ -570,7 +742,7 @@ struct PastMatchesView: View {
                 .foregroundStyle(.red)
 
             Group {
-                if pending.onWatch {
+                if pending.onWatch || syncService.transferStatus[pending.record.id] != nil {
                     Text("This deletes the match from iPhone and Apple Watch for good — this can't be undone.")
                 } else {
                     Text("This deletes the match from iPhone for good — this can't be undone.")
@@ -645,8 +817,10 @@ struct PastMatchesView: View {
                 Button {
                     syncService.sendMatchToWatch(record)
                 } label: {
-                    Label("Sync to Watch", systemImage: "applewatch")
+                    Label(syncService.transferStatus[record.id]?.canRetry == true ? "Retry Sync to Watch" : "Sync to Watch",
+                          systemImage: "applewatch")
                 }
+                .disabled(syncService.transferStatus[record.id]?.canRetry == false)
             }
             deletePermanentlyButton(record, onWatch: onWatch)
         case .watchOnly:
@@ -719,7 +893,7 @@ struct PastMatchesView: View {
         // the notes file is unreadable it is left untouched rather than
         // rewritten; the orphaned entry is harmless and never displayed.
         try? MatchNotesStore.shared.removeNotes(for: [pending.record.id])
-        if pending.onWatch {
+        if pending.onWatch || syncService.transferStatus[pending.record.id] != nil {
             syncService.sendDeleteMatchOnWatch(pending.record.id)
         }
         pendingDelete = nil
@@ -827,6 +1001,11 @@ struct PastMatchesView: View {
             }
 
             MatchTagsCaption(tags: record.tags, matchType: record.matchType)
+            if let status = syncService.transferStatus[record.id], syncService.isPaired {
+                Label(status.message, systemImage: status.canRetry ? "exclamationmark.circle" : "applewatch")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             HStack(spacing: 8) {
                 if !record.isInProgress && record.iWon == nil {
@@ -943,14 +1122,46 @@ struct PastMatchesView: View {
 
     // MARK: - Helpers
 
-    /// Foot-of-list note: the iPhone archive is uncapped, so reassure that the
-    /// full history is kept here while noting the watch's rolling limit. Mirrors
-    /// the watch's foot-of-list note (which counts up to its cap) from the phone's
-    /// keeps-everything perspective.
-    private var archiveSummaryText: String {
+    /// Compact summary shown under the section title; expands on tap to explain
+    /// the Watch's rolling limits without turning the archive header into a wall
+    /// of text.
+    private var archiveCountText: String {
         let count = store.history.count
         let noun = count == 1 ? "match" : "matches"
-        return "\(count) \(noun) kept on iPhone — your full history stays here. Apple Watch holds the most recent \(WatchHistory.cap)."
+        return "\(count) \(noun) kept on iPhone"
+    }
+
+    private var archiveDetailsText: String {
+        "Your full history stays here. Apple Watch keeps up to \(WatchHistory.completedCap) completed and \(WatchHistory.inProgressCap) in progress."
+    }
+
+    @ViewBuilder
+    private func archiveStatusHeader(includeICloud: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withAnimation(.snappy) { showArchiveDetails.toggle() }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(archiveCountText)
+                    Image(systemName: showArchiveDetails ? "chevron.up" : "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                }
+                .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("archive-summary-toggle")
+            .accessibilityHint(showArchiveDetails ? "Hides Watch storage limits" : "Shows Watch storage limits")
+
+            if showArchiveDetails {
+                Text(archiveDetailsText)
+                    .foregroundStyle(.secondary)
+            }
+            if includeICloud {
+                iCloudStatusLabel
+            }
+        }
+        .font(.footnote)
+        .textCase(nil)
     }
 
     @ViewBuilder

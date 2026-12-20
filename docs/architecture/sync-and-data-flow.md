@@ -10,11 +10,11 @@ both sides are guaranteed to speak the same dialect
 
 The golden rule from the [topology map](README.md): **the watch owns live scoring
 and match data normally flows watch → phone.** Phone → watch traffic is requests
-and validated commands, plus two explicit archive actions: manual-entry records
-and **End at Current Score** completions.
+and validated commands, plus manual entries, explicitly transferred archive
+copies and **End at Current Score** completions.
 
 Display recency is derived by Core `MatchChronology`: finish date for completed
-records, latest recorded point (or original start) for unfinished records. Both
+records, latest activity for unfinished records. Both
 stores, the Watch mirror, backup previews, imports and restores share it. Sorting
 never changes body-resolution authority, tags/revision clocks or tombstones, and
 existing archives are ordered on read without bulk rewriting. The stable final
@@ -29,7 +29,7 @@ flowchart LR
     W["Apple Watch<br/>owns all match data"]
     P["iPhone<br/>permanent archive"]
     W -- "live checkpoint — the full match record,<br/>re-sent after every point" --> P
-    W -- "full history — all of the watch's<br/>(up to 25) matches at once" --> P
+    W -- "full history — all of the watch's<br/>(25 completed + 15 unfinished) matches at once" --> P
     W -- "watch manifest — the list of match IDs<br/>the watch currently holds (drives the<br/>'on watch / on phone' badges)" --> P
     W -- "live match cleared<br/>(completed or parked)" --> P
     W -- "announcement text for the<br/>phone to speak aloud" --> P
@@ -53,6 +53,24 @@ matches and a fresh Watch has none, it directs the user to open a match and choo
 **Sync to Watch** to restore selected records. Watch pairing/installation changes
 are refreshed through `sessionWatchStateDidChange`, rather than remaining frozen
 at activation.
+
+**Individual Sync to Watch.** The iPhone adds a unique `watchTransferID` to
+the existing single-match message, queued user info or large file metadata.
+The Watch reads received files before the callback returns. The same serial
+store transaction merges the record and checks the 25-completed / 15-unfinished
+limits across all three paths. The Watch sends `watchTransferSaved` (with an
+optional `watchTransferReason` when the 15-unfinished or 25-completed limit
+prevents saving an older match) and publishes its actual manifest. Automatic
+manual entry and completion messages have no transfer ID. Older builds ignore
+the extra keys.
+
+The phone tracks the current attempt per match in memory. A matching success
+receipt or positive manifest confirms presence. A failed attempt allows retry.
+After 60 seconds without confirmation the phone offers retry and can still
+accept a late result until another attempt supersedes it. Transport completion
+alone cannot mark a transfer saved. Deleting or completing the match cancels
+any matching queued user-info or file transfers so a stale transfer cannot
+re-add it. Relaunch reconciles location via the manifest.
 
 **Undecodable archive (TECHNICAL_DEBT #18).** Sometimes the iPhone can read its
 archive file but can't decode it, for example when one match holds a value this
@@ -118,7 +136,7 @@ flowchart RL
     P -- "prompt answer: changeover OK /<br/>doubles 'Who serves next?'<br/>(only when 'iPhone Input' is on)" --> W
     P -- "doubles outcome player or Skip<br/>for the current categorization step" --> W
     P -- "delete this match from the watch<br/>(phone keeps its archive copy)" --> W
-    P -- "manually entered or resumed match<br/>(handed to the watch to own)" --> W
+    P -- "manual entry or explicit transfer" --> W
     P -- "End at Current Score<br/>(completed archive checkpoint)" --> W
     P -- "match tags update — opponent / partner /<br/>competition only (never a whole record,<br/>never notes)" --> W
     P -- "match type update — Singles ↔ Doubles<br/>on completed matches (metadata only)" --> W
@@ -323,7 +341,7 @@ phone keeps its copy and just updates the match's location badge.
 **Location badges:** the watch periodically reports the list of match IDs it
 holds (the *manifest*). Comparing that list with the phone's archive
 (`MatchStorageLocation`) yields each match's badge: on **both** devices, on the
-**phone only** (rolled off the watch's 25-match cap, or removed to free space), or
+**phone only** (rolled off the Watch’s limit for its status, or removed to free space), or
 on the **watch only** (deleted from the phone, still visible via the phone's
 mirror of the watch — `WatchMirror`).
 

@@ -23,6 +23,7 @@ private final class FakeSyncSession: MatchSyncSessing {
     private(set) var queuedUserInfos: [[String: Any]] = []
     private(set) var transferredFiles: [(url: URL, metadata: [String: Any]?)] = []
     private(set) var applicationContexts: [[String: Any]] = []
+    private(set) var cancelledTransferIDs: [Set<UUID>] = []
     var failApplicationContext = false
 
     func sendMessage(_ message: [String: Any],
@@ -49,6 +50,10 @@ private final class FakeSyncSession: MatchSyncSessing {
             throw NSError(domain: "test.sync", code: 8)
         }
         applicationContexts.append(context)
+    }
+
+    func cancelTransfers(withIDs transferIDs: Set<UUID>) {
+        cancelledTransferIDs.append(transferIDs)
     }
 }
 
@@ -186,6 +191,55 @@ final class MatchSyncTransportTests: XCTestCase {
     }
 
     // MARK: - sendRecordReliable (size-gated)
+
+    func test_cancelTransfers_forwardsOnlyWhenActivatedAndNonEmpty() {
+        let session = FakeSyncSession()
+        let transport = MatchSyncTransport(session: session)
+        let id = UUID()
+
+        transport.cancelTransfers(withIDs: [])
+        XCTAssertTrue(session.cancelledTransferIDs.isEmpty)
+
+        session.isActivated = false
+        transport.cancelTransfers(withIDs: [id])
+        XCTAssertTrue(session.cancelledTransferIDs.isEmpty)
+
+        session.isActivated = true
+        transport.cancelTransfers(withIDs: [id])
+        XCTAssertEqual(session.cancelledTransferIDs, [[id]])
+    }
+
+    func test_explicitTransferPreservesRequestAcrossFallbackAndFile() throws {
+        let session = FakeSyncSession()
+        let transport = MatchSyncTransport(session: session)
+        session.failLiveSend = true
+        let id = UUID()
+        var record = makeRecord()
+        transport.sendRecordReliable(record, transferID: id)
+        XCTAssertEqual(SyncIncomingPayload.transferID(session.sentMessages[0]), id)
+        XCTAssertEqual(SyncIncomingPayload.transferID(session.queuedUserInfos[0]), id)
+        record.stats = try makeOversizedHistory().flatMap(\.stats) + makeOversizedHistory().flatMap(\.stats)
+        transport.sendRecordReliable(record, transferID: id)
+        let file = try XCTUnwrap(session.transferredFiles.first)
+        XCTAssertEqual(SyncIncomingPayload.transferID(file.metadata ?? [:]), id)
+        XCTAssertEqual(try MatchSyncMessage.decode(Data(contentsOf: file.url)).id, record.id)
+        for saved in [false, true] {
+            XCTAssertEqual(SyncIncomingPayload.decode(MatchSyncPayloadBuilder.watchTransferReceipt(id, saved: saved)),
+                           [.watchTransferReceipt(id, saved: saved, reason: nil)])
+        }
+        for reason in [WatchTransferFailureReason.inProgressLimit, .completedLimit] {
+            XCTAssertEqual(
+                SyncIncomingPayload.decode(MatchSyncPayloadBuilder.watchTransferReceipt(id, saved: false, reason: reason)),
+                [.watchTransferReceipt(id, saved: false, reason: reason)]
+            )
+        }
+        var unknownReason = MatchSyncPayloadBuilder.watchTransferReceipt(id, saved: false)
+        unknownReason[MatchSyncKey.watchTransferReason] = "futureReason"
+        XCTAssertEqual(
+            SyncIncomingPayload.decode(unknownReason),
+            [.watchTransferReceipt(id, saved: false, reason: nil)]
+        )
+    }
 
     func test_sendRecordReliable_reachable_sendsMessage() {
         let fake = FakeSyncSession()

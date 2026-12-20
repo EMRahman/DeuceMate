@@ -165,7 +165,7 @@
       theme: "default", birthYear: 0, override: false, overrideBpm: 180
     },
     setup: { type: "singles", format: "standard" },   // MatchSetupDefaults (remembered)
-    history: [],            // newest first, capped like StatsStore.historyCap
+    history: [],            // newest first, separate limits by completion status
     stack: [],              // presented sheets, top last
     alert: null,
     matchPhase: "warmup",   // warmup | server | court | play
@@ -176,7 +176,7 @@
     healthPick: { write: true, read: true },
     guideOpen: { tennis: false, padel: false },
     screens: {},            // other files register their sheets here
-    HISTORY_CAP: 25
+    COMPLETED_CAP: 25, IN_PROGRESS_CAP: 15
   };
   api.configure({ health: true }); // keep the live match's HR/kcal/steps in step with the authorised state
   S.h = h; S.append = append; S.md = md; S.icon = icon; S.api = api; S.root = root; S.FORMATS = FORMATS;
@@ -628,7 +628,11 @@
     if (i >= 0) rec.resumeEvents = window.DeuceMateSessions.merge(S.history[i].resumeEvents, rec.resumeEvents);
     if (i >= 0) S.history[i] = rec; else S.history.unshift(rec);
     S.history.sort(window.DeuceMateChronology.newest);
-    if (S.history.length > S.HISTORY_CAP) S.history.length = S.HISTORY_CAP;
+    var finished = 0, unfinished = 0;
+    S.history = S.history.filter(function (r) {
+      return r.iWon == null && r.endTime == null
+        ? ++unfinished <= S.IN_PROGRESS_CAP : ++finished <= S.COMPLETED_CAP;
+    });
   };
   function resetMatch() {
     if (api.active()) {

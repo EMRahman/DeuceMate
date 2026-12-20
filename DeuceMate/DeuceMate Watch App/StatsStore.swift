@@ -44,15 +44,21 @@ protocol WatchStatsStoring: StatsStoring {
 final class StatsStore: WatchStatsStoring {
     static let shared = StatsStore()
 
-    /// Maximum number of matches retained on the watch. Older matches are
-    /// trimmed on append; the phone keeps everything it ever received. The value
-    /// lives in `DeuceMateCore` (`WatchHistory.cap`) so the phone UI can reference
-    /// the same number without it drifting.
-    static let historyCap = WatchHistory.cap
-
     private let queue = DispatchQueue(label: "com.deucemate.statsstore", qos: .utility)
 
     private let fileURL: URL
+
+    enum PhoneTransferSaveResult: Equatable {
+        case saved
+        case failed(WatchTransferFailureReason?)
+
+        var isSaved: Bool { self == .saved }
+        var failureReason: WatchTransferFailureReason? {
+            if case .failed(let reason) = self { return reason }
+            return nil
+        }
+    }
+
     private let writeHistory: ([MatchRecord], URL) throws -> Void
 
     /// Production initializer — persists to `matchHistory.json` in the app's
@@ -92,7 +98,7 @@ final class StatsStore: WatchStatsStoring {
     }
 
     func saveHistory(_ records: [MatchRecord]) {
-        _ = queue.sync { _writeUnsafe(records) }
+        _ = queue.sync { _writeUnsafe(WatchHistory.retained(records)) }
     }
 
     func completeStoredMatch(id: UUID, at date: Date) -> [MatchRecord]? {
@@ -101,8 +107,8 @@ final class StatsStore: WatchStatsStoring {
                   let index = records.firstIndex(where: { $0.id == id }),
                   records[index].isInProgress else { return nil }
             records[index] = records[index].endingAtCurrentScore(at: date)
-            records.sort(by: MatchChronology.newestFirst)
-            guard _writeUnsafe(records) else { return nil }
+            records = WatchHistory.retained(records)
+            guard records.contains(where: { $0.id == id }), _writeUnsafe(records) else { return nil }
             return records
         }
     }
@@ -162,16 +168,25 @@ final class StatsStore: WatchStatsStoring {
 
     @discardableResult
     func appendMatchDurably(_ record: MatchRecord) -> Bool {
+        saveRecord(record, fromPhone: false).isSaved
+    }
+
+    func receiveFromPhone(_ record: MatchRecord) -> PhoneTransferSaveResult {
+        saveRecord(record, fromPhone: true)
+    }
+
+    private func saveRecord(_ record: MatchRecord, fromPhone: Bool) -> PhoneTransferSaveResult {
         queue.sync {
             guard var records = _loadHistoryUnsafe() else {
                 statsStoreLogger.error("appendMatch skipped: match history unreadable; refusing to overwrite")
-                return false
+                return .failed(nil)
             }
             // Tags and matchTypeRevision are metadata that live checkpoints never carry.
             // Merge the stored copy's tags and revision forward so replacing a record
             // by id can't erase them (MATCH_TAGS_PLAN.md §3).
-            var record = record
-            if let stored = records.first(where: { $0.id == record.id }) {
+            let stored = records.first(where: { $0.id == record.id })
+            var record = fromPhone ? MatchMergePolicy.resolve(incoming: record, existing: stored) : record
+            if let stored {
                 record = record
                     .mergingResumeEvents(stored.resumeEvents)
                     .mergingTags(stored.tags)
@@ -179,11 +194,11 @@ final class StatsStore: WatchStatsStoring {
             }
             records.removeAll { $0.id == record.id }
             records.append(record)
-            records.sort(by: MatchChronology.newestFirst)
-            if records.count > StatsStore.historyCap {
-                records = Array(records.prefix(StatsStore.historyCap))
+            records = WatchHistory.retained(records)
+            guard records.contains(where: { $0.id == record.id }) else {
+                return .failed(record.isInProgress ? .inProgressLimit : .completedLimit)
             }
-            return _writeUnsafe(records)
+            return _writeUnsafe(records) ? .saved : .failed(nil)
         }
     }
 

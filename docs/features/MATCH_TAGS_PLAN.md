@@ -814,8 +814,8 @@ as an actionable checklist; none is part of the current implementation:
   automatically." is visible and the longer explanation opens from Privacy and
   storage. Remaining: shorten player-name guidance without hiding storage/sharing
   implications.
-- [ ] **Find matches by their tags.** Add archive search by player and filtering
-  by competition. This is distinct from the planned Trends filters below.
+- [x] **Find matches by their tags.** Matches supports player and date search
+  plus competition, status, storage and match type filters independent of Trends.
 
 Acceptance for the implemented changes: compact summary before graph, both
 expansion states surviving relaunch, full Tournament label on narrow phones and

@@ -192,16 +192,11 @@ struct MatchDetailView: View {
                         .buttonStyle(.bordered)
                         .tint(.orange)
                     case .phoneOnly:
-                        Label("Saved on iPhone only", systemImage: "iphone")
-                        Spacer()
-                        Button {
-                            syncService.sendMatchToWatch(record)
-                        } label: {
-                            Label("Sync to Watch", systemImage: "applewatch")
-                                .fontWeight(.semibold)
+                        if syncService.activeMatchID == record.id {
+                            Label("Live on Watch", systemImage: "applewatch")
+                        } else {
+                            WatchTransferControl(record: record, idleText: "Saved on iPhone only")
                         }
-                        .buttonStyle(.bordered)
-                        .tint(.green)
                     case .watchOnly:
                         Label("Saved on Apple Watch only", systemImage: "applewatch")
                         Spacer()
@@ -1033,10 +1028,10 @@ struct MatchDetailView: View {
         }
         let completed = latest.endingAtCurrentScore()
         let shouldUpdateWatch = syncService.onWatchIDs.contains(record.id)
-            || syncService.activeMatchID == record.id
+            || syncService.activeMatchID == record.id || syncService.transferStatus[record.id] != nil
         store.appendMatch(completed)
         if shouldUpdateWatch {
-            syncService.sendMatchToWatch(completed)
+            syncService.sendCompletionToWatch(completed)
         }
         dismiss()
     }

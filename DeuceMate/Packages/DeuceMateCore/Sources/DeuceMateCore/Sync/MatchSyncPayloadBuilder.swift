@@ -59,8 +59,25 @@ public enum MatchSyncPayloadBuilder {
     }
 
     /// One-shot reliable single-record payload from already-encoded data.
-    public static func singleRecordPayload(data: Data) -> [String: Any] {
-        [MatchSyncKey.singleMatch: data]
+    public static func singleRecordPayload(data: Data, transferID: UUID? = nil) -> [String: Any] {
+        var payload: [String: Any] = [MatchSyncKey.singleMatch: data]
+        payload[MatchSyncKey.watchTransferID] = transferID?.uuidString
+        return payload
+    }
+
+    public static func watchTransferReceipt(
+        _ id: UUID,
+        saved: Bool,
+        reason: WatchTransferFailureReason? = nil
+    ) -> [String: Any] {
+        var payload: [String: Any] = [
+            MatchSyncKey.watchTransferID: id.uuidString,
+            MatchSyncKey.watchTransferSaved: saved
+        ]
+        if let reason {
+            payload[MatchSyncKey.watchTransferReason] = reason.rawValue
+        }
+        return payload
     }
 
     /// One-shot reliable single-record payload (manual-entry recovery).

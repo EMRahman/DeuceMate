@@ -121,8 +121,10 @@ Everything needed to run a match from setup through completion, without paper or
 
 **Pausing and resuming a match**
 
-Use the Watch's **End Match** action to park unfinished play, then open the saved
-match and choose **Resume this match**. The tennis score continues in the same
+Use the Watch's **End Match** action to park unfinished play, then open **Past
+Matches → In Progress** on your Watch and choose **Resume this match**. If an
+older unfinished match is only on your iPhone, tap **Sync to Watch** from its
+match detail or opponent page first. The tennis score continues in the same
 match. Confirmed resumes appear in Play sessions, point history and the points
 graph; known break durations are shown, and older records may say the duration is
 unknown. Merely reopening the live match or lowering your wrist adds no marker.
@@ -373,6 +375,14 @@ action. Shared export filenames retain the original start date.
 Match Info sits under the score on an iPhone match's detail screen. It starts
 collapsed and remembers whether you left it open.
 
+### Finding past matches
+
+On iPhone, pull down at the top of **Matches** to reveal search by opponent or
+doubles partner. Use the filter menu to combine status, match type, competition
+and, with a paired Watch, storage location. **Clear all** clears active filters,
+and **Cancel** hides the search bar. Unfinished matches appear in **In Progress**
+above **Past Matches**, while a live match stays visible separately.
+
 ### Adding match details
 
 Tap the Match Info row to add opponents, a partner in doubles, and a competition
@@ -392,6 +402,22 @@ opponent and removes the partner.
 played. Each opponent's page shows their playing style, your past matches and your
 record, with singles and doubles counted separately. Doubles records need the same
 opponent pair and the same partner.
+
+With a paired Watch, each match on the opponent’s page shows its last known
+Watch status. Tap **Sync to Watch** beside an iPhone-only match to send it.
+**Waiting for Watch** means the transfer is waiting for a connection or
+background delivery. **Syncing…** means the app is waiting for confirmation.
+**On Watch** means the Watch reported a saved copy. **Sync failed** means a
+transfer or save failed. After a minute without confirmation, **Sync unconfirmed**
+appears. Check the Watch or tap **Retry** in the match details or opponent’s page.
+
+Open **Past Matches → In Progress** on the Watch to find resumable matches.
+The Watch keeps up to 25 completed matches (including draws) and up to 15
+unfinished matches. If your Watch already holds 15 newer unfinished matches,
+finish or remove one before transferring an older unfinished match. To finish an
+unfinished match early without playing further, use **End at Current Score** on
+your iPhone. An older completed match may likewise fall outside the 25 completed
+slots. Your live match is separate and the iPhone keeps its full archive.
 
 The head-to-head line in Match Info counts your other matches against that
 opponent and leaves out the one you are viewing, so for a completed match it shows

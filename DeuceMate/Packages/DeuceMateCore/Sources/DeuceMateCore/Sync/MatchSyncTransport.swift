@@ -40,10 +40,13 @@ public protocol MatchSyncSessing: AnyObject {
     func transferFile(at url: URL, metadata: [String: Any]?)
     /// Coalesced latest-state dictionary delivery (survives unreachable peers).
     func updateApplicationContext(_ context: [String: Any]) throws
+    /// Cancel any queued user-info or file transfers carrying one of `transferIDs`.
+    func cancelTransfers(withIDs transferIDs: Set<UUID>)
 }
 
 public extension MatchSyncSessing {
     func updateApplicationContext(_ context: [String: Any]) throws {}
+    func cancelTransfers(withIDs transferIDs: Set<UUID>) {}
 }
 
 public final class MatchSyncTransport {
@@ -130,32 +133,30 @@ public final class MatchSyncTransport {
     /// Sends a single `MatchRecord` reliably, falling back to `transferUserInfo`
     /// when the peer is unreachable. Used for one-shot pushes (manual entry
     /// recovery) where silent drop is unacceptable.
-    public func sendRecordReliable(_ record: MatchRecord) {
-        guard isActivated else { return }
-        let data: Data
-        do {
-            data = try MatchSyncMessage.encode(record)
-        } catch {
-            logger.error("Failed to encode reliable record \(record.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+    public func sendRecordReliable(_ record: MatchRecord, transferID: UUID? = nil,
+                                   onQueued: (() -> Void)? = nil, onFailure: (() -> Void)? = nil) {
+        guard isActivated, let data = try? MatchSyncMessage.encode(record) else {
+            logger.error("Could not prepare reliable record")
+            onFailure?()
             return
         }
-        let payload = MatchSyncPayloadBuilder.singleRecordPayload(data: data)
-        if session.isReachable {
-            session.sendMessage(payload, replyHandler: nil) { [weak self] error in
-                guard let self else { return }
-                self.logger.error("sendRecordReliable sendMessage failed: \(error.localizedDescription, privacy: .public)")
-                self.queueRecord(data: data, payload: payload)
+        let payload = MatchSyncPayloadBuilder.singleRecordPayload(data: data, transferID: transferID)
+        let enqueue = { [weak self] in
+            guard let self else { return }
+            if data.count > matchSyncUserInfoSizeLimit {
+                guard self.transferAsFile(data, key: MatchSyncKey.singleMatch, transferID: transferID) else {
+                    onFailure?()
+                    return
+                }
+            } else {
+                self.queueUserInfo(payload)
             }
-        } else {
-            queueRecord(data: data, payload: payload)
+            onQueued?()
         }
-    }
-
-    private func queueRecord(data: Data, payload: [String: Any]) {
-        if data.count > matchSyncUserInfoSizeLimit {
-            transferAsFile(data, key: MatchSyncKey.singleMatch)
+        if session.isReachable && (transferID == nil || data.count <= matchSyncUserInfoSizeLimit) {
+            session.sendMessage(payload, replyHandler: nil) { _ in enqueue() }
         } else {
-            queueUserInfo(payload)
+            enqueue()
         }
     }
 
@@ -178,6 +179,13 @@ public final class MatchSyncTransport {
     }
 
     // MARK: - Control messages
+
+    /// Cancels any still-queued user-info or file transfers matching `transferIDs`
+    /// so a deleted or superseded match cannot arrive after a delete command.
+    public func cancelTransfers(withIDs transferIDs: Set<UUID>) {
+        guard isActivated, !transferIDs.isEmpty else { return }
+        session.cancelTransfers(withIDs: transferIDs)
+    }
 
     /// Application reply, with no queue or retry. The caller owns its timeout.
     public func requestLiveState(_ request: LiveMatchRequest,
@@ -313,20 +321,25 @@ public final class MatchSyncTransport {
         #endif
     }
 
-    private func transferAsFile(_ data: Data, key: String) {
+    @discardableResult
+    private func transferAsFile(_ data: Data, key: String, transferID: UUID? = nil) -> Bool {
         let tmpURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(key)-\(UUID().uuidString).json")
         do {
             try data.write(to: tmpURL, options: Self.stagedFileWriteOptions)
-            session.transferFile(at: tmpURL, metadata: ["key": key])
+            var metadata = ["key": key]
+            metadata[MatchSyncKey.watchTransferID] = transferID?.uuidString
+            session.transferFile(at: tmpURL, metadata: metadata)
             onBackgroundTransferQueued?()
             // WCSession copies the file internally; clean up our temp copy.
             DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
                 try? FileManager.default.removeItem(at: tmpURL)
             }
+            return true
         } catch {
             logger.error("transferAsFile failed: \(error.localizedDescription, privacy: .public)")
             try? FileManager.default.removeItem(at: tmpURL)
+            return false
         }
     }
 }
@@ -349,6 +362,22 @@ extension WCSession: MatchSyncSessing {
 
     public func transferFile(at url: URL, metadata: [String: Any]?) {
         _ = transferFile(url, metadata: metadata)
+    }
+
+    public func cancelTransfers(withIDs transferIDs: Set<UUID>) {
+        guard !transferIDs.isEmpty else { return }
+        for transfer in outstandingUserInfoTransfers {
+            if let id = SyncIncomingPayload.transferID(transfer.userInfo), transferIDs.contains(id) {
+                transfer.cancel()
+            }
+        }
+        for transfer in outstandingFileTransfers {
+            if let metadata = transfer.file.metadata,
+               let id = SyncIncomingPayload.transferID(metadata),
+               transferIDs.contains(id) {
+                transfer.cancel()
+            }
+        }
     }
 }
 

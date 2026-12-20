@@ -26,6 +26,35 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
     /// version of each match here and flush it once activation succeeds.
     private var recordsAwaitingActivation: [UUID: MatchRecord] = [:]
 
+    enum TransferStatus: Equatable {
+        case waiting
+        case sending
+        case unconfirmed
+        case failed(WatchTransferFailureReason? = nil)
+
+        var canRetry: Bool {
+            switch self {
+            case .unconfirmed, .failed: return true
+            case .waiting, .sending: return false
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .waiting: return "Waiting for Watch"
+            case .sending: return "Syncing…"
+            case .unconfirmed: return "Sync unconfirmed"
+            case .failed(let reason): return reason?.userMessage ?? "Sync failed"
+            }
+        }
+    }
+
+    // Match ID → current request. Late results from superseded attempts are ignored.
+    private var transferRequests: [UUID: UUID] = [:]
+    // Match ID → every transfer ID handed to WCSession for that match, so delete/retry can cancel queued transfers.
+    private var queuedTransferIDs: [UUID: Set<UUID>] = [:]
+    @Published private(set) var transferStatus: [UUID: TransferStatus] = [:]
+
     @Published private(set) var lastSyncDate: Date?
     @Published private(set) var isWatchReachable: Bool = false
     @Published private(set) var liveState: LiveMatchState?
@@ -64,7 +93,7 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
     /// Used to badge each match's storage location. Cached in UserDefaults so the
     /// badge survives relaunch while the watch is unreachable.
     @Published private(set) var watchMatchIDs: Set<UUID> = PhoneMatchSyncService.loadCachedManifest()
-    /// Mirror of the watch's match records (≤ its 25-match cap), so matches still
+    /// Mirror of the watch's match records, so matches still
     /// on the watch but removed from the iPhone archive can be shown as full,
     /// tappable rows and restored. Refreshed from the watch's history/manifest
     /// pushes; persisted device-locally (see `mirrorFileURL`) so the rows survive
@@ -225,6 +254,7 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
     /// its archive copy, so the match's badge flips from "both" to "iPhone only".
     /// Queued on failure so the command reaches the watch when it next connects.
     func sendDeleteMatchOnWatch(_ id: UUID) {
+        cancelTransfer(id)
         transport.sendControl(
             MatchSyncPayloadBuilder.deleteMatchOnWatch(id),
             queueOnFailure: true
@@ -239,14 +269,60 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
         sendRecordWhenActivated(record)
     }
 
-    /// Push a match the phone holds back to the watch ("Sync to Watch", used when
-    /// a match was deleted from the watch but kept on the phone). Reuses the
-    /// reliable single-record path; the watch appends it and replies with a fresh
-    /// manifest, flipping the badge from "iPhone only" to "both". If the match is
-    /// older than the watch's 25 most recent it may be trimmed straight back off
-    /// — inherent to the watch's history cap; the phone can't predict it.
+    private func cancelTransfer(_ id: UUID) {
+        recordsAwaitingActivation[id] = nil
+        transferRequests[id] = nil
+        transferStatus[id] = nil
+        if let queued = queuedTransferIDs.removeValue(forKey: id) {
+            transport.cancelTransfers(withIDs: queued)
+        }
+    }
+
+    /// Explicit Sync to Watch tracks a transfer ID and awaits the Watch's save
+    /// receipt. Automatic manual entry and completion messages use the ordinary
+    /// record path.
     func sendMatchToWatch(_ record: MatchRecord) {
+        guard activeMatchID != record.id else { return }
+        startTransfer(record, request: UUID())
+    }
+
+    private func startTransfer(_ record: MatchRecord, request: UUID) {
+        let id = record.id
+        if let previous = queuedTransferIDs.removeValue(forKey: id) {
+            transport.cancelTransfers(withIDs: previous)
+        }
+        transferRequests[id] = request
+        transferStatus[id] = .waiting
         sendRecordWhenActivated(record)
+        if recordsAwaitingActivation[id] != nil { scheduleTransferTimeout(id, request: request) }
+    }
+
+    private func scheduleTransferTimeout(_ id: UUID, request: UUID) {
+        scheduleAfter(60, DispatchWorkItem { [weak self] in
+            guard let self, self.transferRequests[id] == request,
+                  self.transferStatus[id]?.canRetry == false else { return }
+            self.transferStatus[id] = .unconfirmed
+        })
+    }
+
+    func sendCompletionToWatch(_ record: MatchRecord) {
+        cancelTransfer(record.id)
+        sendRecordWhenActivated(record)
+    }
+
+    private func transferFinished(_ request: UUID, saved: Bool, reason: WatchTransferFailureReason? = nil) {
+        guard let id = transferRequests.first(where: { $0.value == request })?.key else { return }
+        if saved {
+            cancelTransfer(id)
+            reportedWatchIDs.insert(id)
+        } else {
+            transferStatus[id] = .failed(reason)
+        }
+    }
+
+    private func transferError(_ metadata: [String: Any]) {
+        guard let request = SyncIncomingPayload.transferID(metadata) else { return }
+        DispatchQueue.main.async { self.transferFinished(request, saved: false) }
     }
 
     private func sendRecordWhenActivated(_ record: MatchRecord) {
@@ -254,7 +330,24 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
             recordsAwaitingActivation[record.id] = record
             return
         }
-        transport.sendRecordReliable(record)
+        let id = record.id
+        recordsAwaitingActivation[id] = nil
+        guard let request = transferRequests[id] else {
+            transport.sendRecordReliable(record)
+            return
+        }
+        queuedTransferIDs[id, default: []].insert(request)
+        scheduleTransferTimeout(id, request: request)
+        transferStatus[id] = transport.isReachable ? .sending : .waiting
+        transport.sendRecordReliable(record, transferID: request, onQueued: { [weak self] in
+            DispatchQueue.main.async {
+                guard let self, self.transferRequests[id] == request,
+                      self.transferStatus[id] == .sending else { return }
+                self.transferStatus[id] = .waiting
+            }
+        }, onFailure: { [weak self] in
+            DispatchQueue.main.async { self?.transferFinished(request, saved: false) }
+        })
     }
 
     /// Internal so the app-target test can exercise the activation boundary with
@@ -264,7 +357,9 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
         let records = Array(recordsAwaitingActivation.values)
         recordsAwaitingActivation.removeAll()
         for record in records {
-            transport.sendRecordReliable(record)
+            // Start a fresh delivery timeout after an extended activation delay.
+            if transferRequests[record.id] != nil { transferRequests[record.id] = UUID() }
+            sendRecordWhenActivated(record)
         }
     }
 
@@ -735,6 +830,7 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
     }
 
     func session(_ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?) {
+        if error != nil { transferError(userInfoTransfer.userInfo) }
         let transfers = session.outstandingTransferCounts
         DispatchQueue.main.async {
             self.updatePendingTransfers(transfers)
@@ -742,6 +838,7 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
     }
 
     func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
+        if error != nil { transferError(fileTransfer.file.metadata ?? [:]) }
         let transfers = session.outstandingTransferCounts
         DispatchQueue.main.async {
             self.updatePendingTransfers(transfers)
@@ -851,8 +948,14 @@ final class PhoneMatchSyncService: NSObject, ObservableObject, WCSessionDelegate
                     self.activeMatchID = id
                     self.announcementService?.setMatchLive(true)
                 }
+            case .watchTransferReceipt(let request, let saved, let reason):
+                DispatchQueue.main.async { self.transferFinished(request, saved: saved, reason: reason) }
             case .watchManifest(let ids):
                 DispatchQueue.main.async {
+                    // Positive membership also confirms storage on older Watch builds.
+                    for id in ids where self.transferRequests[id] != nil {
+                        self.cancelTransfer(id)
+                    }
                     // §6.1 rule 2: ids newly held since the previous manifest
                     // get any non-nil archive tags, including empty clears,
                     // and pending match-type updates.

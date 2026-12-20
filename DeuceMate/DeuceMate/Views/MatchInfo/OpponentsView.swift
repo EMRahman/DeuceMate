@@ -248,6 +248,25 @@ private struct OpponentDetailView: View {
     }
 
     private func matchRow(_ record: MatchRecord) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            matchDetailsButton(record)
+            if syncService.isPaired {
+                HStack {
+                    if syncService.activeMatchID == record.id {
+                        Label("Live on Watch", systemImage: "applewatch")
+                    } else if syncService.onWatchIDs.contains(record.id) {
+                        Label("On Watch", systemImage: "applewatch")
+                    } else {
+                        WatchTransferControl(record: record, idleText: "iPhone only")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func matchDetailsButton(_ record: MatchRecord) -> some View {
         Button { selectedMatch = record } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 5) {

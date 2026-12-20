@@ -1573,7 +1573,7 @@ class ScoreViewModel: ObservableObject {
         // dropped record even if the per-match push hasn't arrived yet.
         if let sync = syncService {
             let history = statsStore.loadHistory()
-            if history.count >= StatsStore.historyCap {
+            if WatchHistory.needsArchivePush(beforeSaving: record, in: history) {
                 sync.sendFullHistory(history)
             }
         }
@@ -1635,13 +1635,18 @@ class ScoreViewModel: ObservableObject {
     /// match. A full-history push carries the update without changing the
     /// phone's active-match pointer. Only a successful storage transaction may
     /// report completion or sync; a stale sheet must never recreate a missing ID.
+    /// If moving this record into the completed bucket evicts an older completed
+    /// match, include the evicted record in the push so the phone still archives it.
     @discardableResult
     func endStoredMatchAtCurrentScore(_ record: MatchRecord) -> Bool {
         guard record.isInProgress, currentMatchID != record.id else { return false }
+        let before = statsStore.loadHistoryOrNil()
         guard let savedHistory = statsStore.completeStoredMatch(id: record.id, at: Date()) else {
             return false
         }
-        syncService?.sendFullHistory(savedHistory)
+        let savedIDs = Set(savedHistory.map(\.id))
+        let evicted = before?.filter { !savedIDs.contains($0.id) } ?? []
+        syncService?.sendFullHistory(savedHistory + evicted)
         return true
     }
 

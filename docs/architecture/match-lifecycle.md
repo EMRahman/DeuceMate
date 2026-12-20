@@ -39,7 +39,7 @@ flowchart TD
     SCORE -- "End Match" --> PARKED
     PARKED -- "Resume this match" --> SCORE
     SCORE -- "final point reaches format" --> END1
-    PARKED -- "End at Current Score<br/>(Watch or iPhone)" --> EARLY
+    PARKED -- "End at Current Score<br/>(iPhone)" --> EARLY
     SCORE -- "live checkpoint after every point<br/>(scoreboard + spoken score on iPhone)" --> SYNC
     END1 --> SYNC
     PARKED --> SYNC
@@ -79,7 +79,7 @@ stateDiagram-v2
 - **Completed Normally** — the configured match format reached its normal win
   condition on a final point.
 - **Ended Early** — the player selected **End at Current Score** from the
-  in-progress match detail on Watch or iPhone. The stored score is finalized;
+  in-progress match detail on iPhone. The stored score is finalized;
   sets, then games, then current points decide the leader, and a level score is
   a completed draw. This state cannot be resumed.
 
@@ -97,8 +97,8 @@ the phone. A stale sheet record is never used to recreate an absent match.
 
 `MatchChronology` keeps the original `startTime` intact. Completed results use
 `endTime`; legacy completed records without it use the start, labelled **Played**.
-Unfinished matches use their latest recorded point timestamp, falling back to the
-start when there are no recorded points. History, Watch retention (25 matches),
+Unfinished matches use the latest of start, recorded points, explicit resumes
+and parking time. History, Watch retention (25 completed and 15 unfinished),
 restore/import results, backup previews, comparisons and head-to-head recent
 results share this chronology. Equal dates sort by UUID ascending. Trends uses
 ascending chronology before filtering/windowing, with a separate sample `date`;
@@ -169,12 +169,12 @@ doubles server) on the phone instead of the player doing it on the wrist.
 
 **4 · Stop or finish (watch).** A final point completes the configured format.
 The live **End Match** action instead closes the workout and parks the current
-score as an in-progress record, preserving the existing resume flow. From that
-record's history detail, **End at Current Score** explicitly completes it: sets,
-then games, then current game/tiebreak points determine the leader; a level score
-is a completed draw. The watch keeps only its newest 25 matches — older ones roll
-off (the phone keeps them; see stage 6). *Files: `HomeView`, `MatchStatsView`,
-`ScoreViewModel`, `ScoringEngine`, `WorkoutManager`, `StatsStore`, `WatchHistoryCap`.*
+score as an in-progress record, preserving the existing resume flow (explicit
+**End at Current Score** lives on iPhone so it cannot be tapped accidentally while
+resuming on Watch). The Watch lists In Progress before Completed and keeps up to
+25 completed and 15 unfinished matches independently. *Files: `HomeView`,
+`MatchStatsView`, `ScoreViewModel`, `ScoringEngine`, `WorkoutManager`,
+`StatsStore`, `WatchHistoryCap`.*
 
 **5 · Sync (watch → phone).** The finished record, an "active match over" signal
 and the watch's manifest (which match IDs it still holds) go to the phone. The
