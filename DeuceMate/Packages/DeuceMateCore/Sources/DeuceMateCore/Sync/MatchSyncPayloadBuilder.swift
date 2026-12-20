@@ -11,6 +11,14 @@
 import Foundation
 
 public enum MatchSyncPayloadBuilder {
+    public static func resumeRequest(_ request: WatchResumeRequest) throws -> [String: Any] {
+        [MatchSyncKey.resumeRequest: try JSONEncoder().encode(request)]
+    }
+
+    public static func resumeReply(_ reply: WatchResumeReply) throws -> [String: Any] {
+        [MatchSyncKey.resumeReply: try JSONEncoder().encode(reply)]
+    }
+
     public static func liveRequest(_ request: LiveMatchRequest) throws -> [String: Any] {
         [MatchSyncKey.liveRequest: try JSONEncoder().encode(request)]
     }
@@ -59,8 +67,14 @@ public enum MatchSyncPayloadBuilder {
     }
 
     /// One-shot reliable single-record payload from already-encoded data.
-    public static func singleRecordPayload(data: Data) -> [String: Any] {
-        [MatchSyncKey.singleMatch: data]
+    public static func singleRecordPayload(data: Data, transferID: UUID? = nil) -> [String: Any] {
+        var payload: [String: Any] = [MatchSyncKey.singleMatch: data]
+        payload[MatchSyncKey.watchTransferID] = transferID?.uuidString
+        return payload
+    }
+
+    public static func watchTransferReceipt(_ id: UUID, saved: Bool) -> [String: Any] {
+        [MatchSyncKey.watchTransferID: id.uuidString, MatchSyncKey.watchTransferSaved: saved]
     }
 
     /// One-shot reliable single-record payload (manual-entry recovery).

@@ -13,6 +13,7 @@ public enum SyncIncomingEvent: Equatable {
     case liveState(LiveMatchReply)
     case history([MatchRecord])
     case singleMatch(MatchRecord)
+    case watchTransferReceipt(UUID, saved: Bool)
     case activeMatchID(UUID)
     case clearActiveMatch
     /// Watch → phone manifest of the match IDs the watch currently holds. Used to
@@ -79,6 +80,7 @@ extension SyncIncomingEvent {
     public static func == (lhs: SyncIncomingEvent, rhs: SyncIncomingEvent) -> Bool {
         switch (lhs, rhs) {
         case (.liveState(let a), .liveState(let b)): return a == b
+        case (.watchTransferReceipt(let a, let x), .watchTransferReceipt(let b, let y)): return a == b && x == y
         case (.history(let a), .history(let b)): return a == b
         case (.singleMatch(let a), .singleMatch(let b)): return a == b
         case (.activeMatchID(let a), .activeMatchID(let b)): return a == b
@@ -130,8 +132,8 @@ public enum SyncIncomingPayload {
     /// Spoken announcement text. An over-long utterance can wedge the TTS engine,
     /// so a too-long string is dropped entirely.
     static let maxAnnouncementLength = 2_000
-    /// Watch → phone id manifest. The watch hard-caps its rolling history at
-    /// `WatchHistory.cap` (25); this is a loose phone-side ceiling so a corrupt
+    /// Watch → phone id manifest. Allow protected transfers beyond the regular
+    /// rolling history. This is a loose phone-side ceiling so a corrupt
     /// blob can't expand into a giant Set.
     static let maxManifestEntries = 200
     /// Plausible human heart-rate ceiling (bpm) for max-HR settings.
@@ -143,8 +145,31 @@ public enum SyncIncomingPayload {
     /// stable so callers can reason about side-effect ordering (announcements
     /// before the records that triggered them, active-match-id updates before
     /// the matching record arrives, etc.).
+    public static func resumeRequest(_ payload: [String: Any]) -> WatchResumeRequest? {
+        guard let data = payload[MatchSyncKey.resumeRequest] as? Data, data.count <= 1024 else { return nil }
+        return try? JSONDecoder().decode(WatchResumeRequest.self, from: data)
+    }
+
+    public static func resumeReply(_ payload: [String: Any], for request: WatchResumeRequest) -> WatchResumeReply? {
+        guard let data = payload[MatchSyncKey.resumeReply] as? Data, data.count <= matchSyncUserInfoSizeLimit,
+              let reply = try? JSONDecoder().decode(WatchResumeReply.self, from: data),
+              reply.id == request.id else { return nil }
+        if reply.outcome == .resumed {
+            guard let live = reply.live, live.version == 1, live.sessionID != nil,
+                  live.state?.record?.id == request.matchID else { return nil }
+        }
+        return reply
+    }
+
+    public static func transferID(_ payload: [String: Any]) -> UUID? {
+        (payload[MatchSyncKey.watchTransferID] as? String).flatMap(UUID.init(uuidString:))
+    }
+
     public static func decode(_ payload: [String: Any]) -> [SyncIncomingEvent] {
         var events: [SyncIncomingEvent] = []
+        if let id = transferID(payload), let saved = payload[MatchSyncKey.watchTransferSaved] as? Bool {
+            events.append(.watchTransferReceipt(id, saved: saved))
+        }
 
         if let data = payload[MatchSyncKey.liveReply] as? Data {
             do {

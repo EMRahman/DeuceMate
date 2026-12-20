@@ -48,6 +48,72 @@ struct LiveMatchWatchTests {
         return vm
     }
 
+    @Test func phoneResumeRequiresConfirmationParksConflictAndDoesNotRepeat() throws {
+        let files = try Files()
+        let vm = model(files)
+        vm.launchPresentationReady = true
+        vm.iPhoneInputEnabled = false
+        let previous = try #require(vm.currentMatchID)
+        let store = StatsStore(fileURL: files.url("history.json"))
+        let saved = MatchRecord(startTime: Date().addingTimeInterval(-600), setScores: [SetScore()],
+                                stats: [], currentPointsMe: 2, currentServer: .opponent)
+        #expect(store.appendMatchDurably(saved))
+        let request = WatchResumeRequest(record: saved)
+        var replies: [WatchResumeReply.Outcome] = []
+        vm.offerPhoneResume(request) { replies.append($0) }
+        #expect(vm.phoneResumeOffer?.previousID == previous)
+        #expect(vm.currentMatchID == previous)
+        #expect(replies.isEmpty)
+        vm.confirmPhoneResume(UUID())
+        #expect(vm.currentMatchID == previous)
+        vm.confirmPhoneResume(request.id)
+        #expect(replies == [.resumed])
+        #expect(vm.currentMatchID == saved.id)
+        #expect(vm.currentPointsMe == 2)
+        #expect(vm.currentServer == .opponent)
+        #expect(vm.currentLiveRecord()?.resumeEvents.count == 1)
+        #expect(store.loadHistory().map(\.id) == [previous])
+        vm.confirmPhoneResume(request.id)
+        #expect(replies.count == 1)
+        vm.shouldOpenMatchView = false
+        vm.offerPhoneResume(request) { replies.append($0) }
+        #expect(replies == [.resumed, .resumed])
+        #expect(vm.currentLiveRecord()?.resumeEvents.count == 1)
+    }
+
+    @Test func idleResumeRejectsExpiredCancelledMissingAndChangedRequests() throws {
+        let files = try Files()
+        let store = StatsStore(fileURL: files.url("history.json"))
+        let vm = ScoreViewModel(statsStore: store, stateFileURL: files.url("state.json"), workoutManager: Workout())
+        vm.loadState()
+        vm.launchPresentationReady = true
+        let saved = MatchRecord(startTime: Date(), setScores: [SetScore()], stats: [], currentServer: .me)
+        let expired = WatchResumeRequest(record: saved, now: Date().addingTimeInterval(-60))
+        let request = WatchResumeRequest(record: saved)
+        var replies: [WatchResumeReply.Outcome] = []
+        vm.offerPhoneResume(expired) { replies.append($0) }
+        vm.offerPhoneResume(request) { replies.append($0) }
+        #expect(store.appendMatchDurably(saved))
+        vm.offerPhoneResume(request) { replies.append($0) }
+        vm.dismissPhoneResume(request.id)
+        vm.confirmPhoneResume(request.id)
+        let next = WatchResumeRequest(record: saved)
+        vm.offerPhoneResume(next) { replies.append($0) }
+        vm.offerPhoneResume(request) { replies.append($0) }
+        store.removeMatch(id: saved.id)
+        vm.confirmPhoneResume(next.id)
+        #expect(replies == [.expired, .missing, .cancelled, .busy, .changed])
+        #expect(vm.currentMatchID == nil)
+        #expect(!vm.shouldOpenMatchView)
+        #expect(store.appendMatchDurably(saved))
+        let accepted = WatchResumeRequest(record: saved)
+        vm.offerPhoneResume(accepted) { replies.append($0) }
+        vm.confirmPhoneResume(accepted.id)
+        #expect(replies.last == .resumed)
+        #expect(vm.shouldOpenMatchView)
+        #expect(vm.currentMatchID == saved.id)
+    }
+
     @Test func acknowledgingChangeoverSavesAndPublishesUnlockedStateWithoutAnotherPoint() throws {
         let files = try Files(), vm = model(files)
         for _ in 0..<3 { vm.winPoint(player: .me) }

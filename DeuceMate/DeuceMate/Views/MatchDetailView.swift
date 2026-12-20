@@ -10,6 +10,9 @@ struct MatchDetailView: View {
     /// Info and the export snapshot never show a stale copy. A watch-only row
     /// (not in the archive) keeps the value it was opened with.
     @State private var record: MatchRecord
+    @State private var resumedScoreboard = LiveScoreboardPresentation()
+    @State private var resumeProgress: PhoneMatchSyncService.ResumeProgress?
+    private var awaitingResume: Bool { resumeProgress == .transferring || resumeProgress == .confirming }
 
     init(record: MatchRecord) {
         _record = State(initialValue: record)
@@ -192,16 +195,11 @@ struct MatchDetailView: View {
                         .buttonStyle(.bordered)
                         .tint(.orange)
                     case .phoneOnly:
-                        Label("Saved on iPhone only", systemImage: "iphone")
-                        Spacer()
-                        Button {
-                            syncService.sendMatchToWatch(record)
-                        } label: {
-                            Label("Sync to Watch", systemImage: "applewatch")
-                                .fontWeight(.semibold)
+                        if syncService.activeMatchID == record.id {
+                            Label("Live on Watch", systemImage: "applewatch")
+                        } else {
+                            WatchTransferControl(record: record, idleText: "Saved on iPhone only")
                         }
-                        .buttonStyle(.bordered)
-                        .tint(.green)
                     case .watchOnly:
                         Label("Saved on Apple Watch only", systemImage: "applewatch")
                         Spacer()
@@ -542,6 +540,11 @@ struct MatchDetailView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
 
+                        if syncService.isPaired {
+                            WatchResumeControl(record: record, progress: $resumeProgress,
+                                               scoreboard: $resumedScoreboard)
+                        }
+
                         Button(role: .destructive) {
                             showEndAtCurrentScoreConfirmation = true
                         } label: {
@@ -549,6 +552,7 @@ struct MatchDetailView: View {
                                 .fontWeight(.semibold)
                         }
                         .buttonStyle(.bordered)
+                        .disabled(awaitingResume)
                     }
                     if !filteredStats.isEmpty && tab == .stats {
                         pointsWonHeader
@@ -754,10 +758,16 @@ struct MatchDetailView: View {
             }
 
             Section("Storage Info") {
-                storageInfoRow
+                storageInfoRow.disabled(awaitingResume)
             }
         }
         .listStyle(.insetGrouped)
+        .fullScreenCover(isPresented: $resumedScoreboard.isPresented) {
+            LiveScoreboardView { resumedScoreboard.isPresented = false }
+        }
+        .onDisappear {
+            if awaitingResume { syncService.stopWaitingForResume(record.id) }
+        }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         // Keep the shown record current: tag edits, watch syncs and imports
@@ -1033,10 +1043,10 @@ struct MatchDetailView: View {
         }
         let completed = latest.endingAtCurrentScore()
         let shouldUpdateWatch = syncService.onWatchIDs.contains(record.id)
-            || syncService.activeMatchID == record.id
+            || syncService.activeMatchID == record.id || syncService.transferStatus[record.id] != nil
         store.appendMatch(completed)
         if shouldUpdateWatch {
-            syncService.sendMatchToWatch(completed)
+            syncService.sendCompletionToWatch(completed)
         }
         dismiss()
     }
@@ -1635,4 +1645,50 @@ private struct ShareSheet: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+
+/// Shared by the archive and Head-to-Head detail sheets. Present from the
+/// current sheet so the user's search and opponent navigation survive Close.
+private struct WatchResumeControl: View {
+    @EnvironmentObject private var sync: PhoneMatchSyncService
+    @Environment(\.scenePhase) private var phase
+    let record: MatchRecord
+    @Binding var progress: PhoneMatchSyncService.ResumeProgress?
+    @Binding var scoreboard: LiveScoreboardPresentation
+
+    private var waiting: Bool { progress == .transferring || progress == .confirming }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                if sync.liveState?.record?.id == record.id && sync.isLiveStateConfirmed {
+                    scoreboard.isPresented = true
+                    return
+                }
+                sync.resumeOnWatch(record) { next in
+                    progress = next
+                    if next == .resumed && phase == .active {
+                        scoreboard.isPresented = true
+                    }
+                }
+            } label: {
+                Label(sync.liveState?.record?.id == record.id && sync.isLiveStateConfirmed ? "Open Live Scoreboard" : "Resume on Watch",
+                      systemImage: "play.fill")
+                    .fontWeight(.semibold)
+            }
+            .accessibilityIdentifier("resume-on-watch")
+            .buttonStyle(.borderedProminent)
+            .disabled(waiting || sync.transferStatus[record.id]?.canRetry == false)
+            if waiting {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text(progress == .transferring ? "Sending match to Watch…" : "Confirm on your Watch.")
+                }
+                .font(.footnote)
+            } else if case .stopped(let message) = progress {
+                Text(message).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
 }

@@ -247,6 +247,21 @@ final class MatchDetailsUITests: XCTestCase {
         XCTAssertTrue(archiveRow(live, contains: "vs \(jo) · Tournament"))
     }
 
+    @MainActor
+    func testArchiveSearchAndReset() throws {
+        launch()
+        let pending = createMatch(gamesMe: 2, complete: false)
+        let search = app.textFields["Search players or dates"]
+        for _ in 0..<5 where !search.isHittable { app.swipeDown() }
+        search.tap()
+        search.typeText("Singles")
+        XCTAssertTrue(app.buttons[pending].waitForExistence(timeout: 5))
+        search.typeText(" missing\(token)")
+        XCTAssertTrue(app.staticTexts["No matching past matches"].waitForExistence(timeout: 5))
+        app.buttons["Clear all"].tap()
+        XCTAssertTrue(app.buttons[pending].waitForExistence(timeout: 5))
+    }
+
     /// Opponent history separates pending and completed records and opens each
     /// in the same editable match detail used by the archive.
     @MainActor

@@ -56,6 +56,27 @@ private final class MatchRowFrameCache {
     }
 }
 
+struct WatchTransferControl: View {
+    @EnvironmentObject private var syncService: PhoneMatchSyncService
+    let record: MatchRecord
+    let idleText: String
+
+    var body: some View {
+        let status = syncService.transferStatus[record.id]
+        Label(status?.rawValue ?? idleText, systemImage: status == nil ? "iphone" : "applewatch")
+        Spacer()
+        if status == nil || status?.canRetry == true {
+            Button(status == nil ? "Sync to Watch" : "Retry") {
+                syncService.sendMatchToWatch(record)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("watch-transfer-\(record.id.uuidString)")
+        } else {
+            ProgressView().controlSize(.small)
+        }
+    }
+}
+
 struct PastMatchesView: View {
     @EnvironmentObject private var store: PhoneStatsStore
     @EnvironmentObject private var syncService: PhoneMatchSyncService
@@ -66,6 +87,7 @@ struct PastMatchesView: View {
     @Environment(\.requestReview) private var requestReview
     @Environment(\.scenePhase) private var scenePhase
 
+    @State private var archiveFilter = MatchArchiveFilter()
     @State private var selected: MatchRecord?
     @State private var reviewPrompt = ReviewPromptCoordinator()
     @State private var showSettings = false
@@ -105,6 +127,66 @@ struct PastMatchesView: View {
         return f
     }()
 
+    private var archiveSearch: some View {
+        Section {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search players or dates", text: $archiveFilter.query)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                if !archiveFilter.query.isEmpty {
+                    Button("Clear search", systemImage: "xmark.circle.fill") { archiveFilter.query = "" }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                }
+                Menu {
+                    Picker("Status", selection: $archiveFilter.inProgress) {
+                        Text("All statuses").tag(nil as Bool?)
+                        Text("In Progress").tag(true as Bool?)
+                        Text("Completed").tag(false as Bool?)
+                    }
+                    if syncService.isPaired {
+                        Picker("Storage", selection: $archiveFilter.onWatch) {
+                            Text("All devices").tag(nil as Bool?)
+                            Text("On Watch").tag(true as Bool?)
+                            Text("iPhone Only").tag(false as Bool?)
+                        }
+                    }
+                    Picker("Match type", selection: $archiveFilter.type) {
+                        Text("All types").tag(nil as MatchType?)
+                        Text("Singles").tag(MatchType.singles as MatchType?)
+                        Text("Doubles").tag(MatchType.doubles as MatchType?)
+                    }
+                    Picker("Competition", selection: $archiveFilter.competition) {
+                        Text("All competitions").tag(nil as CompetitionType?)
+                        ForEach(CompetitionType.allCases) { competition in
+                            Text(competition.displayLabel).tag(competition as CompetitionType?)
+                        }
+                    }
+                } label: {
+                    Label("Filter matches", systemImage: "line.3.horizontal.decrease.circle")
+                        .labelStyle(.iconOnly)
+                }
+                .menuStyle(.borderlessButton)
+            }
+            if archiveFilter.isActive {
+                let labels = [
+                    archiveFilter.inProgress.map { $0 ? "In Progress" : "Completed" },
+                    archiveFilter.onWatch.map { $0 ? "On Watch" : "iPhone Only" },
+                    archiveFilter.type.map { $0 == .singles ? "Singles" : "Doubles" },
+                    archiveFilter.competition?.displayLabel
+                ].compactMap { $0 }
+                HStack {
+                    Text(labels.joined(separator: " · ")).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Clear all") { archiveFilter = MatchArchiveFilter() }
+                        .buttonStyle(.borderless)
+                }
+                .font(.subheadline)
+            }
+        }
+    }
+
     /// The archive list, extracted from `body`.
     ///
     /// `body` had grown large enough that the Swift type-checker gave up on it
@@ -128,7 +210,7 @@ struct PastMatchesView: View {
                   }
                 : []
             // store.history is already newest-first; only combine and
-            // re-sort when there are watch-only rows (rare; ≤10), so the
+            // re-sort when there are watch-only rows (rare), so the
             // common path skips re-sorting the whole archive each render.
             let pastRecords: [MatchRecord] = watchOnly.isEmpty
                 ? store.history.filter { $0.id != activeID }
@@ -140,6 +222,9 @@ struct PastMatchesView: View {
             let compactLive = syncService.liveState?.record
             let hasLiveMatch = liveSectionDisplayRecord(stored: storedLive, live: compactLive) != nil
 
+            let results = archiveFilter.results(in: pastRecords, watchIDs: syncService.isPaired ? syncService.onWatchIDs : [])
+            archiveSearch
+
             // Periodic manual archive export reminder — first section above
             // Trends when due, hidden while a live match is active, while a
             // restore prompt is open, or on the dismissal that requested a
@@ -149,9 +234,10 @@ struct PastMatchesView: View {
             // Trends — reads store.history directly, not pastRecords,
             // since watch-mirror rows may carry no stats (§6.1 of
             // docs/features/PERFORMANCE_TRENDS_PLAN.md).
-            TrendsSection(records: store.history)
-
-            OpponentsSection(records: store.history, forgotten: store.forgottenPlayers)
+            if !archiveFilter.isActive {
+                TrendsSection(records: store.history)
+                OpponentsSection(records: store.history, forgotten: store.forgottenPlayers)
+            }
 
             // Live Match section
             liveMatchSection(activeID: activeID, pastRecordsEmpty: pastRecords.isEmpty)
@@ -160,9 +246,13 @@ struct PastMatchesView: View {
             // watch but removed from the phone (rendered from the watch
             // mirror, badged "On Apple Watch only"). Mirror rows are
             // hidden when no watch is paired.
+            if results.isEmpty && archiveFilter.isActive {
+                ContentUnavailableView("No matching past matches", systemImage: "magnifyingglass",
+                                       description: Text("Try another player, date or filter."))
+            }
             if !pastRecords.isEmpty {
                 Section {
-                    ForEach(pastRecords) { record in
+                    ForEach(results) { record in
                         pastMatchRow(record, archiveIDs: archiveIDs)
                     }
                 } header: {
@@ -182,6 +272,10 @@ struct PastMatchesView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .scrollDismissesKeyboard(.immediately)
+        .onChange(of: syncService.isPaired) { _, paired in
+            if !paired { archiveFilter.onWatch = nil }
+        }
         .refreshable {
             syncService.requestFullHistorySync()
         }
@@ -570,7 +664,7 @@ struct PastMatchesView: View {
                 .foregroundStyle(.red)
 
             Group {
-                if pending.onWatch {
+                if pending.onWatch || syncService.transferStatus[pending.record.id] != nil {
                     Text("This deletes the match from iPhone and Apple Watch for good — this can't be undone.")
                 } else {
                     Text("This deletes the match from iPhone for good — this can't be undone.")
@@ -645,8 +739,10 @@ struct PastMatchesView: View {
                 Button {
                     syncService.sendMatchToWatch(record)
                 } label: {
-                    Label("Sync to Watch", systemImage: "applewatch")
+                    Label(syncService.transferStatus[record.id]?.canRetry == true ? "Retry Sync to Watch" : "Sync to Watch",
+                          systemImage: "applewatch")
                 }
+                .disabled(syncService.transferStatus[record.id]?.canRetry == false)
             }
             deletePermanentlyButton(record, onWatch: onWatch)
         case .watchOnly:
@@ -719,7 +815,7 @@ struct PastMatchesView: View {
         // the notes file is unreadable it is left untouched rather than
         // rewritten; the orphaned entry is harmless and never displayed.
         try? MatchNotesStore.shared.removeNotes(for: [pending.record.id])
-        if pending.onWatch {
+        if pending.onWatch || syncService.transferStatus[pending.record.id] != nil {
             syncService.sendDeleteMatchOnWatch(pending.record.id)
         }
         pendingDelete = nil
@@ -827,6 +923,11 @@ struct PastMatchesView: View {
             }
 
             MatchTagsCaption(tags: record.tags, matchType: record.matchType)
+            if let status = syncService.transferStatus[record.id], syncService.isPaired {
+                Label(status.rawValue, systemImage: status.canRetry ? "exclamationmark.circle" : "applewatch")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             HStack(spacing: 8) {
                 if !record.isInProgress && record.iWon == nil {
@@ -950,7 +1051,7 @@ struct PastMatchesView: View {
     private var archiveSummaryText: String {
         let count = store.history.count
         let noun = count == 1 ? "match" : "matches"
-        return "\(count) \(noun) kept on iPhone — your full history stays here. Apple Watch holds the most recent \(WatchHistory.cap)."
+        return "\(count) \(noun) kept on iPhone — your full history stays here. Apple Watch keeps the latest \(WatchHistory.completedCap) completed matches and \(WatchHistory.inProgressCap) in progress. Unfinished matches sent with Sync to Watch stay until completed or removed."
     }
 
     @ViewBuilder

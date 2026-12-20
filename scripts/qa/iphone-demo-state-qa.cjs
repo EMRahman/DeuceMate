@@ -17,6 +17,28 @@ const DEMO_URL = process.env.PLAYWRIGHT_URL || pathToFileURL(path.resolve(__dirn
 const TIMEOUT = Number(process.env.PLAYWRIGHT_TIMEOUT || 4000);
 
 function check(value, message) { assert.ok(value, message); }
+async function testPhoneResume(browser) {
+  const c = await fresh(browser);
+  try {
+    const id = await c.page.evaluate(() => {
+      const phone = window.DeuceMatePhone, record = phone.records().find(r => r.endTime == null);
+      phone.removeFromWatch(record);
+      phone.navigate("detail", record);
+      return record.id;
+    });
+    await click(c.root, "Resume on Watch");
+    const alert = c.page.getByRole("alertdialog", {name: "Resume match?"});
+    await click(alert, "Cancel");
+    check(await c.page.evaluate(id => window.DeuceMatePhone.storedOnWatch(id) &&
+      window.DeuceMateShell.liveId !== id, id), "Cancel should keep the transferred copy parked");
+    await click(c.root, "Resume on Watch");
+    await click(alert, "Resume");
+    await c.page.waitForFunction(id => window.DeuceMatePhone.liveRecord()?.id === id &&
+      document.querySelector('.phone-frame[data-screen="live"]'), id);
+    pass("Phone resume transfers, waits for confirmation and opens the matching scoreboard");
+  } finally { await close(c); }
+}
+
 async function testRemoteSecondServeWhileWatchShowsStats(browser) {
   const c = await fresh(browser);
   try {
@@ -868,6 +890,7 @@ async function main() {
     await testManualCancelDrawAndRestoreDecline(browser);
     await testAnnouncementSettings(browser);
     await testWatchToPhoneJourney(browser);
+    await testPhoneResume(browser);
     await testRemoteSecondServeWhileWatchShowsStats(browser);
     await testImportedMatchClearsDeletionTombstone(browser);
     await testWatchPromptsAnsweredFromPhone(browser);

@@ -299,11 +299,40 @@ private enum SettingsAnchor: Hashable {
     case pulseCoach
 }
 
+/// Attach to the visible Home or scoring screen, never to the walkthrough.
+private struct PhoneResumePrompt: ViewModifier {
+    @EnvironmentObject private var model: ScoreViewModel
+    @Environment(\.scenePhase) private var phase
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        let offer = model.phoneResumeOffer
+        let visible = Binding(get: { enabled && phase == .active && model.phoneResumeOffer != nil },
+                              set: { _ in })
+        content.alert("Resume match?", isPresented: visible, presenting: offer) { pending in
+            Button(pending.previousID == nil ? "Resume" : "Save & Resume") {
+                guard enabled, phase == .active else { model.dismissPhoneResume(pending.id); return }
+                model.confirmPhoneResume(pending.id)
+            }
+            Button("Cancel", role: .cancel) { model.dismissPhoneResume(pending.id) }
+        } message: { pending in
+            let record = pending.record
+            let date = MatchChronology.date(record).formatted(date: .abbreviated, time: .omitted)
+            let score = CompactScoreLine.inProgress(record) ?? "In Progress"
+            let name = record.tags?.displayLine ?? record.matchFormat.displayLabel
+            let conflict = pending.previousID == nil ? "" : "\nYour current match will be saved in In Progress."
+            Text("\(name)\n\(date) · \(score)\(conflict)")
+        }
+    }
+}
+
 struct HomeView: View {
     @EnvironmentObject var viewModel: ScoreViewModel
     @AppStorage(ScoreInputHaptics.enabledKey) private var swipeHapticsEnabled = ScoreInputHaptics.isEnabledByDefault
     @AppStorage(MatchSyncKey.announcedName) private var announcedName: String = ""
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var homePhase
+    @State private var matchPresentationID = UUID()
     @State private var showMatchView = false
     @State private var showInstructions = false
     @StateObject private var walkthrough = WalkthroughCoordinator()
@@ -521,8 +550,19 @@ struct HomeView: View {
             .padding()
             Spacer()
         }
+        .modifier(PhoneResumePrompt(enabled: !showMatchView && canPresentResume))
+        .onChange(of: viewModel.phoneResumeOffer?.id) { id in
+            if let id, !canPresentResume { viewModel.dismissPhoneResume(id, outcome: .busy) }
+        }
+        .onChange(of: homePhase) { phase in
+            if phase != .active, let offer = viewModel.phoneResumeOffer {
+                viewModel.dismissPhoneResume(offer.id, outcome: .cancelled)
+            }
+        }
         .sheet(isPresented: $showMatchView) {
             RootModal()
+                .id(matchPresentationID)
+                .modifier(PhoneResumePrompt(enabled: true))
         }
         .sheet(isPresented: $showMatchSetupSheet) {
             ZStack {
@@ -1049,6 +1089,10 @@ struct HomeView: View {
             guard open else { return }
             viewModel.shouldOpenMatchView = false
             showHistory = false
+            if showMatchView {
+                matchPresentationID = UUID()
+                return
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
                 showMatchView = true
             }
@@ -1102,8 +1146,13 @@ struct HomeView: View {
         }
     }
 
+    private var canPresentResume: Bool {
+        homePhase == .active && !showMatchSetupSheet && !showSettings && !showHistory
+            && !showInstructions && !showWalkthrough && !showEndMatchConfirmation
+    }
+
     private var walkthroughAvailable: Bool {
-        viewModel.launchPresentationReady && viewModel.walkthroughIsIdle
+        viewModel.launchPresentationReady && viewModel.phoneResumeOffer == nil && viewModel.walkthroughIsIdle
             && !showMatchView && !showMatchSetupSheet && !showSettings && !showHistory
             && !showEndMatchConfirmation && !viewModel.shouldOpenMatchView
     }

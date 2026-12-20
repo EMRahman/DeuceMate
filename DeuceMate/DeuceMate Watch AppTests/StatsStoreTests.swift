@@ -40,15 +40,118 @@ struct StatsStoreTests {
         defer { try? FileManager.default.removeItem(at: url) }
         let base = Date(timeIntervalSince1970: 1_700_000_000)
         let longRunning = MatchRecord(startTime: base, endTime: base.addingTimeInterval(100_000), setScores: [], stats: [], iWon: true)
-        let others = (1...25).map { i in MatchRecord(startTime: base.addingTimeInterval(Double(i * 100)), endTime: base.addingTimeInterval(Double(i * 100 + 60)), setScores: [], stats: [], iWon: true) }
+        #expect(WatchHistory.completedCap == 25)
+        let others = (1...WatchHistory.completedCap).map { i in MatchRecord(startTime: base.addingTimeInterval(Double(i * 100)), endTime: base.addingTimeInterval(Double(i * 100 + 60)), setScores: [], stats: [], iWon: true) }
         let original = try JSONEncoder().encode(others + [longRunning])
         try original.write(to: url)
         let store = StatsStore(fileURL: url)
         #expect(store.loadHistory().first?.id == longRunning.id)
         #expect(try Data(contentsOf: url) == original)
         store.appendMatch(longRunning)
-        #expect(store.loadHistory().count == StatsStore.historyCap)
+        #expect(store.loadHistory().count == WatchHistory.completedCap)
+        #expect(store.loadHistory().last?.id == others[1].id)
         #expect(store.loadHistory().first?.id == longRunning.id)
+    }
+
+    @Test func independentLimitsKeepOldUnfinishedMatchesUntilTheirOwnListFills() throws {
+        let url = makeTempURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = StatsStore(fileURL: url)
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        let pending = (0..<16).map {
+            MatchRecord(startTime: base.addingTimeInterval(Double($0)), setScores: [], stats: [])
+        }
+        let draws = (1...26).map {
+            MatchRecord(startTime: base, endTime: base.addingTimeInterval(Double(100 + $0)),
+                        setScores: [], stats: [])
+        }
+        store.saveHistory(Array(pending.prefix(15)))
+        #expect(WatchHistory.needsArchivePush(beforeSaving: pending[15], in: store.loadHistory()))
+        #expect(!WatchHistory.needsArchivePush(beforeSaving: draws[0], in: store.loadHistory()))
+        for draw in draws { #expect(store.appendMatchDurably(draw)) }
+        let full = store.loadHistory()
+        #expect(full.count == 40)
+        #expect(full.filter(\.isInProgress).count == 15)
+        #expect(full.last?.id == pending[0].id)
+        #expect(!full.contains { $0.id == draws[0].id })
+        #expect(store.appendMatchDurably(pending[15]))
+        #expect(store.loadHistory().last?.id == pending[1].id)
+        #expect(!store.appendMatchDurably(pending[0]))
+
+        let saved = try #require(store.completeStoredMatch(id: pending[1].id, at: base.addingTimeInterval(200)))
+        #expect(saved.first?.id == pending[1].id)
+        #expect(saved.filter(\.isInProgress).count == 14)
+        #expect(saved.count == 39)
+        #expect(!saved.contains { $0.id == draws[1].id })
+        #expect(StatsStore(fileURL: url).loadHistory() == saved)
+    }
+
+    @Test func explicitTransferPersistsThroughOverflowResumeAndRepark() throws {
+        let url = makeTempURL()
+        defer {
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: url.appendingPathExtension("protected"))
+        }
+        let store = StatsStore(fileURL: url)
+        let old = makeRecord()
+        let recent = (1...15).map {
+            MatchRecord(startTime: old.startTime.addingTimeInterval(Double($0)), setScores: [], stats: [])
+        }
+        store.saveHistory(recent)
+        #expect(!store.receiveFromPhone(old, explicit: false))
+        #expect(store.receiveFromPhone(old, explicit: true))
+        #expect(store.receiveFromPhone(old, explicit: true))
+        let reopened = StatsStore(fileURL: url)
+        #expect(reopened.loadHistory().count == 16)
+        _ = reopened.removeMatchReturningTags(id: old.id)
+        #expect(reopened.appendMatchDurably(old))
+        let newest = MatchRecord(startTime: Date(), setScores: [], stats: [])
+        #expect(reopened.appendMatchDurably(newest))
+        #expect(reopened.loadHistory().last?.id == old.id)
+        #expect(reopened.loadHistory().count == 16)
+        reopened.removeMatch(id: old.id)
+        #expect(!reopened.appendMatchDurably(old))
+        #expect(reopened.receiveFromPhone(old, explicit: true))
+        let finished = try #require(reopened.completeStoredMatch(id: old.id, at: Date()))
+        #expect(finished.filter(\.isInProgress).count == 15)
+        let ids = try JSONDecoder().decode(Set<UUID>.self, from: Data(contentsOf: url.appendingPathExtension("protected")))
+        #expect(ids.isEmpty)
+    }
+
+    @Test func watchReceiptsReflectActualStorageAndRejectLiveDuplicates() throws {
+        final class Session: MatchSyncSessing {
+            let isActivated = true
+            let isReachable = false
+            var events: [SyncIncomingEvent] = []
+            func sendMessage(_ message: [String: Any], replyHandler: (([String: Any]) -> Void)?,
+                             errorHandler: ((Error) -> Void)?) {}
+            func queueUserInfo(_ payload: [String: Any]) { events += SyncIncomingPayload.decode(payload) }
+            func transferFile(at url: URL, metadata: [String: Any]?) {}
+        }
+        let url = makeTempURL()
+        defer {
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: url.appendingPathExtension("protected"))
+        }
+        let record = makeRecord()
+        let id = UUID()
+        let payload = MatchSyncPayloadBuilder.singleRecordPayload(data: try MatchSyncMessage.encode(record), transferID: id)
+        let session = Session()
+        let store = StatsStore(fileURL: url)
+        let service = WatchMatchSyncService(historyStore: store, transport: MatchSyncTransport(session: session))
+        service.liveMatchDidChange(record.id)
+        service.handle(payload)
+        #expect(session.events.contains(.watchTransferReceipt(id, saved: false)))
+        #expect(store.loadHistory().isEmpty)
+        service.liveMatchDidChange(nil)
+        session.events = []
+        service.handle(payload)
+        #expect(session.events.contains(.watchTransferReceipt(id, saved: true)))
+        #expect(store.loadHistory().first?.id == record.id)
+        let failing = StatsStore(fileURL: url, writeHistory: { _, _ in throw CocoaError(.fileWriteUnknown) })
+        session.events = []
+        WatchMatchSyncService(historyStore: failing, transport: MatchSyncTransport(session: session)).handle(payload)
+        #expect(session.events.contains(.watchTransferReceipt(id, saved: false)))
     }
 
     // MARK: - Absent file == genuinely empty

@@ -234,7 +234,7 @@
   function persist() {
     if (storageReadFailed || resetting) return;
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ archive: archive, watch: S.history, settings: settings,
+      localStorage.setItem(storageKey, JSON.stringify({ archive: archive, watch: S.history, protectedTransfers: Array.from(S.protectedTransfers), settings: settings,
         connection: connection, watchOnlyIDs: Array.from(watchOnlyIDs), tombstones: Array.from(tombstones),
         live: watchLiveRecord(), cloudBackup: cloudBackup, cloudState: cloudState,
         exportReminder: exportReminderState }));
@@ -548,11 +548,25 @@
     return wrap;
   }
   function removeFromWatch(rec) {
+    S.protectedTransfers.delete(rec.id);
     S.history = S.history.filter(function (r) { return r.id !== rec.id; });
     persist(); S.render(); render(); notify("Removed from Watch. The iPhone copy is retained.");
   }
   function syncToWatch(rec) {
-    watchOnlyIDs.delete(rec.id); S.upsertRecord(copy(rec)); persist(); S.render(); render(); notify("Match copied to the simulated Watch.");
+    if (rec.iWon == null && rec.endTime == null) S.protectedTransfers.add(rec.id);
+    watchOnlyIDs.delete(rec.id); S.upsertRecord(copy(rec)); persist(); S.render(); render();
+    notify(storedOnWatch(rec.id) ? "Match copied to the simulated Watch." : "Sync failed. Match is outside the completed history limit.");
+  }
+  function resumeOnWatch(rec) {
+    if (!watchCanConnect()) { notify("Open DeuceMate on your Watch and try again."); return; }
+    if (S.liveId === rec.id && api.active()) { navigate("live"); return; }
+    if (!storedOnWatch(rec.id)) syncToWatch(rec);
+    notify("Confirm on your Watch.");
+    S.offerPhoneResume(rec.id, watchCanConnect, function (error) {
+      if (error) { notify(error); return; }
+      sync();
+      if (screen === "detail" && selected === rec.id && S.liveId === rec.id) navigate("live");
+    });
   }
   function recordActions(rec) {
     var actions = h("div", { class: "phone-action-list" });
@@ -581,6 +595,7 @@
     confirm("Delete permanently?", "This deletes the match from " + (onWatch ? "iPhone and Apple Watch" : "iPhone") + " for good — this can't be undone.", "Delete Permanently", function () {
       tombstones.add(rec.id); archive = archive.filter(function (r) { return r.id !== rec.id; });
       if (onWatch) {
+        S.protectedTransfers.delete(rec.id);
         S.history = S.history.filter(function (r) { return r.id !== rec.id; });
         if (rec.id === S.liveId) { api.clear(); S.liveId = null; S.popAll(); }
       }
@@ -740,7 +755,7 @@
     var past = sortRecords(all).filter(function (r) { return !live || r.id !== live.id; });
     // Native shows the summary and iCloud line under the Past Matches title.
     out.append(heading("Past Matches"),
-      note(archive.length + " " + (archive.length === 1 ? "match" : "matches") + " kept on iPhone — your full history stays here. Apple Watch holds the most recent 25."),
+      note(archive.length + " " + (archive.length === 1 ? "match" : "matches") + " kept on iPhone — your full history stays here. Apple Watch keeps the latest " + S.COMPLETED_CAP + " completed matches and " + S.IN_PROGRESS_CAP + " in progress. Unfinished matches sent with Sync to Watch stay until completed or removed."),
       cloudStatusRow());
     if (past.length) out.append(card(past.map(row)));
     else {
@@ -1005,7 +1020,7 @@
     speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance((S.spokenName(settings) || "Me") + " " + text));
   }
   var phone = window.DeuceMatePhone = { h: h, button: button, card: card, note: note, heading: heading,
-    icon: icon, segment: segment, endRecord: endRecord, storageLabel: storageLabel, recordActions: recordActions, removeFromWatch: removeFromWatch, syncToWatch: syncToWatch, storedOnWatch: storedOnWatch,
+    icon: icon, segment: segment, endRecord: endRecord, resumeOnWatch: resumeOnWatch, storageLabel: storageLabel, recordActions: recordActions, removeFromWatch: removeFromWatch, syncToWatch: syncToWatch, storedOnWatch: storedOnWatch,
     cloudStatus: function () { return cloudState === "uploaded" ? "Backed up to iCloud (simulated)" : cloudState === "pending" ? "iCloud upload pending (simulated)" : "iCloud unavailable — stored on iPhone"; },
     records: function () { return copy(archive); }, openSelectedActions: function () { var r = archive.find(function (x) { return x.id === selected; }); if (r) recordActions(r); }, liveRecord: liveRecord, settings: settings,
     navigate: navigate, render: render, showSheet: showSheet, closeSheet: closeSheet, confirm: confirm, notify: notify,
@@ -1019,7 +1034,7 @@
         !saved.archive.concat(saved.watch).every(window.DeuceMatePhoneSettings.validRecord) ||
         (saved.live && !window.DeuceMatePhoneSettings.validRecord(saved.live)))) throw new Error("Invalid saved demo archive");
     if (saved && Array.isArray(saved.archive) && Array.isArray(saved.watch)) {
-      archive = saved.archive; S.history = saved.watch; tombstones = new Set(saved.tombstones || []);
+      archive = saved.archive; S.history = saved.watch; S.protectedTransfers = new Set(saved.protectedTransfers || []); tombstones = new Set(saved.tombstones || []);
       watchOnlyIDs = new Set(saved.watchOnlyIDs || []);
       if (saved.connection && ["ready", "connecting", "unavailable"].indexOf(saved.connection.activation) >= 0) Object.assign(connection, saved.connection);
       var presetTrack = S.settings.track;

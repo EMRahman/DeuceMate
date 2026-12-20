@@ -38,6 +38,9 @@ flowchart TD
     HEALTH -.-> SCORE
     SCORE -- "End Match" --> PARKED
     PARKED -- "Resume this match" --> SCORE
+    PARKED -- "iPhone requests resume" --> CONFIRM{"Confirm on Watch?"}
+    CONFIRM -- "cancel or expire" --> PARKED
+    CONFIRM -- "save any current match and resume" --> SCORE
     SCORE -- "final point reaches format" --> END1
     PARKED -- "End at Current Score<br/>(Watch or iPhone)" --> EARLY
     SCORE -- "live checkpoint after every point<br/>(scoreboard + spoken score on iPhone)" --> SYNC
@@ -97,8 +100,8 @@ the phone. A stale sheet record is never used to recreate an absent match.
 
 `MatchChronology` keeps the original `startTime` intact. Completed results use
 `endTime`; legacy completed records without it use the start, labelled **Played**.
-Unfinished matches use their latest recorded point timestamp, falling back to the
-start when there are no recorded points. History, Watch retention (25 matches),
+Unfinished matches use the latest of start, recorded points, explicit resumes
+and parking time. History, Watch retention (25 completed, 15 regular unfinished and protected transfers),
 restore/import results, backup previews, comparisons and head-to-head recent
 results share this chronology. Equal dates sort by UUID ascending. Trends uses
 ascending chronology before filtering/windowing, with a separate sample `date`;
@@ -172,8 +175,11 @@ The live **End Match** action instead closes the workout and parks the current
 score as an in-progress record, preserving the existing resume flow. From that
 record's history detail, **End at Current Score** explicitly completes it: sets,
 then games, then current game/tiebreak points determine the leader; a level score
-is a completed draw. The watch keeps only its newest 25 matches — older ones roll
-off (the phone keeps them; see stage 6). *Files: `HomeView`, `MatchStatsView`,
+is a completed draw. The Watch lists In Progress before Completed. The newest 25
+completed and 15 regular unfinished matches roll independently. Explicit unfinished
+transfers stay outside these limits. The backup-excluded `matchHistory.json.protected`
+stores their IDs before the history write. Resuming keeps the ID through live play
+and re-parking. Completion or removal releases it after a successful save. *Files: `HomeView`, `MatchStatsView`,
 `ScoreViewModel`, `ScoringEngine`, `WorkoutManager`, `StatsStore`, `WatchHistoryCap`.*
 
 **5 · Sync (watch → phone).** The finished record, an "active match over" signal
@@ -257,6 +263,12 @@ can be pulled back into the phone archive at any time.
 Manual entry reconstructs a match from a paper scorecard or watch mishap. The
 form saves it **directly into the phone archive** and sends a copy to the watch,
 where it can be resumed and scored normally.
+
+**Resume on Watch** on an unfinished match requests confirmation on Home or
+the scoring screen. The Watch validates the stored checkpoint, launch state,
+pending decisions and any current match again on confirmation. Only the existing
+`ScoreViewModel.resumeMatch` path can park play, restore the score, add a session
+and start a workout. Reopening the same live identity skips those steps.
 
 An in-progress iPhone archive detail also offers **End at Current Score**. The
 phone completes its stored checkpoint and reliably sends that version to a

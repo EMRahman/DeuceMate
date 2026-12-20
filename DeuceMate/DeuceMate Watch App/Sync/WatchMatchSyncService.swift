@@ -45,6 +45,7 @@ final class WatchMatchSyncService: NSObject, MatchSyncService, WCSessionDelegate
     /// (which is not in the history store) can keep the tags on its own records.
     var onMatchTagsReceived: ((_ matchID: UUID, _ tags: MatchTags) -> Void)?
     /// Invoked on main, after restoration; never constructs another scoring model.
+    var onResumeRequest: ((WatchResumeRequest, @escaping (WatchResumeReply.Outcome) -> Void) -> Void)?
     var onLiveRequest: ((LiveMatchRequest) -> LiveMatchReply)?
     var onCurrentLiveRecord: (() -> MatchRecord?)?
     private let liveSessionID = UUID()
@@ -54,14 +55,17 @@ final class WatchMatchSyncService: NSObject, MatchSyncService, WCSessionDelegate
     private var lastPublishedContextState: LiveMatchState?
 
     private let transport: MatchSyncTransport
+    private let historyStore: StatsStore
     private let logger = Logger(subsystem: "com.deucemate.sync", category: "Watch")
 
     init(
+        historyStore: StatsStore = .shared,
         transport: MatchSyncTransport = MatchSyncTransport(
             logger: Logger(subsystem: "com.deucemate.sync", category: "Watch")
         )
     ) {
         self.transport = transport
+        self.historyStore = historyStore
         super.init()
     }
 
@@ -95,14 +99,14 @@ final class WatchMatchSyncService: NSObject, MatchSyncService, WCSessionDelegate
     }
 
     /// Push the watch's current set of match IDs to the phone so it can badge each
-    /// match's storage location. Cheap (≤10 UUID strings). Queued on failure so the
+    /// match's storage location. Includes protected unfinished matches. Queued on failure so the
     /// phone's cached manifest eventually catches up even if the watch is
     /// unreachable when the local history changes.
     func sendManifest() {
         // A failed/corrupt read must not broadcast an empty manifest: the phone
         // would prune its watch mirror and mis-badge storage locations. Bail
         // instead — `loadHistoryOrNil() == nil` means unreadable, not empty.
-        guard let ids = StatsStore.shared.loadHistoryOrNil()?.map(\.id) else { return }
+        guard let ids = historyStore.loadHistoryOrNil()?.map(\.id) else { return }
         guard let payload = try? MatchSyncPayloadBuilder.watchManifest(ids) else { return }
         transport.sendControl(payload, queueOnFailure: true)
     }
@@ -134,9 +138,13 @@ final class WatchMatchSyncService: NSObject, MatchSyncService, WCSessionDelegate
 
     /// `records` minus any stored in-progress copy of the live match.
     func recordsForHistoryPush(_ records: [MatchRecord]) -> [MatchRecord] {
+        WatchHistory.recordsForPush(records, liveMatchID: currentLiveID)
+    }
+
+    private var currentLiveID: UUID? {
         liveMatchIDLock.lock()
         defer { liveMatchIDLock.unlock() }
-        return WatchHistory.recordsForPush(records, liveMatchID: liveMatchID)
+        return liveMatchID
     }
 
     /// Every full-history push passes through here. The manifest stays unfiltered:
@@ -155,7 +163,7 @@ final class WatchMatchSyncService: NSObject, MatchSyncService, WCSessionDelegate
         // publish the compact live state and send the full live record
         // reliably when one is active.
         publishLiveState(includeFullRecord: true)
-        guard let history = StatsStore.shared.loadHistoryOrNil() else {
+        guard let history = historyStore.loadHistoryOrNil() else {
             logger.error("full-history push skipped: watch history unreadable")
             return
         }
@@ -257,6 +265,23 @@ final class WatchMatchSyncService: NSObject, MatchSyncService, WCSessionDelegate
 
     // MARK: - Receive requests from phone
 
+    // WCSession removes the temporary file on return. Read it synchronously
+    // and follow exactly the same validation and receipt path as a message.
+    func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        guard let metadata = file.metadata, metadata["key"] as? String == MatchSyncKey.singleMatch else { return }
+        let id = SyncIncomingPayload.transferID(metadata)
+        guard let data = try? Data(contentsOf: file.fileURL) else {
+            sendReceipt(id, saved: false)
+            return
+        }
+        handle(MatchSyncPayloadBuilder.singleRecordPayload(data: data, transferID: id))
+    }
+
+    private func sendReceipt(_ id: UUID?, saved: Bool) {
+        guard let id else { return }
+        transport.sendControl(MatchSyncPayloadBuilder.watchTransferReceipt(id, saved: saved), queueOnFailure: true)
+    }
+
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
         handle(userInfo)
     }
@@ -270,6 +295,20 @@ final class WatchMatchSyncService: NSObject, MatchSyncService, WCSessionDelegate
         didReceiveMessage message: [String: Any],
         replyHandler: @escaping ([String: Any]) -> Void
     ) {
+        // Only the interactive delegate accepts resume intent. The normal
+        // background decoder ignores it, even if a stale payload is delivered.
+        if message[MatchSyncKey.resumeRequest] != nil {
+            DispatchQueue.main.async {
+                guard let request = SyncIncomingPayload.resumeRequest(message),
+                      let present = self.onResumeRequest else { replyHandler([:]); return }
+                present(request) { outcome in
+                    let live = outcome == .resumed ? (self.onLiveRequest?(LiveMatchRequest())).map(self.stamped) : nil
+                    let reply = WatchResumeReply(id: request.id, outcome: outcome, live: live)
+                    replyHandler((try? MatchSyncPayloadBuilder.resumeReply(reply)) ?? [:])
+                }
+            }
+            return
+        }
         if let data = message[MatchSyncKey.liveRequest] as? Data {
             DispatchQueue.main.async {
                 let reply: LiveMatchReply
@@ -390,18 +429,23 @@ final class WatchMatchSyncService: NSObject, MatchSyncService, WCSessionDelegate
                 // Phone asked to free this match from the watch only; the phone
                 // keeps its own archive copy. Remove locally and re-publish the
                 // manifest so the phone's badge flips to "iPhone only".
-                StatsStore.shared.removeMatch(id: id)
+                historyStore.removeMatch(id: id)
                 sendManifest()
             case .singleMatch(let record):
-                // The phone pushes a record back to the watch for the manual-entry
-                // recovery flow and for "Sync to Watch". Append into the watch's
-                // history (so it appears in MatchHistoryView) and re-publish the
-                // manifest so the phone learns the watch now holds it — its badge
-                // flips from "iPhone only" to "both".
-                let existing = StatsStore.shared.loadHistoryOrNil()?
-                    .first(where: { $0.id == record.id })
-                let resolved = MatchMergePolicy.resolve(incoming: record, existing: existing)
-                StatsStore.shared.appendMatch(resolved)
+                let transferID = SyncIncomingPayload.transferID(payload)
+                // A delayed transfer must never recreate the live match in history.
+                if record.isInProgress && record.id == currentLiveID {
+                    sendReceipt(transferID, saved: false)
+                    publishLiveState()
+                    continue
+                }
+                if !(record.isInProgress && transferID != nil),
+                   let history = historyStore.loadHistoryOrNil(),
+                   WatchHistory.needsArchivePush(beforeSaving: record, in: history) {
+                    sendFullHistory(history)
+                }
+                let saved = historyStore.receiveFromPhone(record, explicit: transferID != nil)
+                sendReceipt(transferID, saved: saved)
                 sendManifest()
                 DispatchQueue.main.async {
                     NotificationCenter.default.post(name: .watchMatchHistoryDidChange, object: nil)
@@ -414,7 +458,7 @@ final class WatchMatchSyncService: NSObject, MatchSyncService, WCSessionDelegate
                 // failures) or .singleMatch (would complete a live match), and
                 // never creates a record: an ID the watch doesn't hold is a
                 // no-op, and the phone's reconciliation resends later.
-                let saved = StatsStore.shared.updateTags(id: id, tags: tags)
+                let saved = historyStore.updateTags(id: id, tags: tags)
                 DispatchQueue.main.async {
                     self.onMatchTagsReceived?(id, tags)
                     if saved != nil {
@@ -424,13 +468,16 @@ final class WatchMatchSyncService: NSObject, MatchSyncService, WCSessionDelegate
             case .matchTypeUpdate(let id, let revision):
                 // Metadata only on completed records the watch already holds; never
                 // creates a record or touches a live/in-progress match.
-                let saved = StatsStore.shared.updateMatchType(id: id, revision: revision)
+                let saved = historyStore.updateMatchType(id: id, revision: revision)
                 if saved != nil {
                     DispatchQueue.main.async {
                         NotificationCenter.default.post(name: .watchMatchHistoryDidChange, object: nil)
                     }
                 }
             case .decodeError(let key, let error):
+                if key == MatchSyncKey.singleMatch {
+                    sendReceipt(SyncIncomingPayload.transferID(payload), saved: false)
+                }
                 logger.error("decode error for \(key, privacy: .public): \(error.localizedDescription, privacy: .public)")
             default:
                 break

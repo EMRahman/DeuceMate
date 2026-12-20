@@ -44,15 +44,39 @@ protocol WatchStatsStoring: StatsStoring {
 final class StatsStore: WatchStatsStoring {
     static let shared = StatsStore()
 
-    /// Maximum number of matches retained on the watch. Older matches are
-    /// trimmed on append; the phone keeps everything it ever received. The value
-    /// lives in `DeuceMateCore` (`WatchHistory.cap`) so the phone UI can reference
-    /// the same number without it drifting.
-    static let historyCap = WatchHistory.cap
-
     private let queue = DispatchQueue(label: "com.deucemate.statsstore", qos: .utility)
 
     private let fileURL: URL
+
+    // Watch-local IDs stay separate from MatchRecord and survive resume (which
+    // temporarily removes the history row). Only deletion or completion releases one.
+    private var protectionURL: URL { fileURL.appendingPathExtension("protected") }
+
+    private func protectedIDs() -> Set<UUID>? {
+        do {
+            return try JSONDecoder().decode(Set<UUID>.self, from: Data(contentsOf: protectionURL))
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        } catch {
+            statsStoreLogger.error("Could not read protected transfers. Skipping retention.")
+            return nil
+        }
+    }
+
+    private func saveProtection(_ ids: Set<UUID>) -> Bool {
+        do {
+            try BackupExcludedFileWriter.write(ids, to: protectionURL)
+            return true
+        } catch {
+            statsStoreLogger.error("Could not update protected transfers")
+            return false
+        }
+    }
+
+    private func releaseProtection(_ id: UUID) {
+        if var ids = protectedIDs(), ids.remove(id) != nil { _ = saveProtection(ids) }
+    }
+
     private let writeHistory: ([MatchRecord], URL) throws -> Void
 
     /// Production initializer — persists to `matchHistory.json` in the app's
@@ -92,7 +116,10 @@ final class StatsStore: WatchStatsStoring {
     }
 
     func saveHistory(_ records: [MatchRecord]) {
-        _ = queue.sync { _writeUnsafe(records) }
+        queue.sync {
+            guard let ids = protectedIDs() else { return }
+            _writeUnsafe(WatchHistory.retained(records, protectedIDs: ids))
+        }
     }
 
     func completeStoredMatch(id: UUID, at date: Date) -> [MatchRecord]? {
@@ -101,8 +128,10 @@ final class StatsStore: WatchStatsStoring {
                   let index = records.firstIndex(where: { $0.id == id }),
                   records[index].isInProgress else { return nil }
             records[index] = records[index].endingAtCurrentScore(at: date)
-            records.sort(by: MatchChronology.newestFirst)
-            guard _writeUnsafe(records) else { return nil }
+            guard let ids = protectedIDs() else { return nil }
+            records = WatchHistory.retained(records, protectedIDs: ids)
+            guard records.contains(where: { $0.id == id }), _writeUnsafe(records) else { return nil }
+            releaseProtection(id)
             return records
         }
     }
@@ -162,6 +191,14 @@ final class StatsStore: WatchStatsStoring {
 
     @discardableResult
     func appendMatchDurably(_ record: MatchRecord) -> Bool {
+        saveRecord(record, fromPhone: false, explicit: false)
+    }
+
+    func receiveFromPhone(_ record: MatchRecord, explicit: Bool) -> Bool {
+        saveRecord(record, fromPhone: true, explicit: explicit)
+    }
+
+    private func saveRecord(_ record: MatchRecord, fromPhone: Bool, explicit: Bool) -> Bool {
         queue.sync {
             guard var records = _loadHistoryUnsafe() else {
                 statsStoreLogger.error("appendMatch skipped: match history unreadable; refusing to overwrite")
@@ -170,8 +207,9 @@ final class StatsStore: WatchStatsStoring {
             // Tags and matchTypeRevision are metadata that live checkpoints never carry.
             // Merge the stored copy's tags and revision forward so replacing a record
             // by id can't erase them (MATCH_TAGS_PLAN.md §3).
-            var record = record
-            if let stored = records.first(where: { $0.id == record.id }) {
+            let stored = records.first(where: { $0.id == record.id })
+            var record = fromPhone ? MatchMergePolicy.resolve(incoming: record, existing: stored) : record
+            if let stored {
                 record = record
                     .mergingResumeEvents(stored.resumeEvents)
                     .mergingTags(stored.tags)
@@ -179,11 +217,20 @@ final class StatsStore: WatchStatsStoring {
             }
             records.removeAll { $0.id == record.id }
             records.append(record)
-            records.sort(by: MatchChronology.newestFirst)
-            if records.count > StatsStore.historyCap {
-                records = Array(records.prefix(StatsStore.historyCap))
+            guard let previous = protectedIDs() else { return false }
+            var ids = previous
+            if explicit && record.isInProgress { ids.insert(record.id) }
+            records = WatchHistory.retained(records, protectedIDs: ids)
+            // Save protection first. A crash can leave an unused ID, never an
+            // acknowledged transfer that is unprotected on the next append.
+            guard records.contains(where: { $0.id == record.id }),
+                  ids == previous || saveProtection(ids) else { return false }
+            guard _writeUnsafe(records) else {
+                if ids != previous { _ = saveProtection(previous) }
+                return false
             }
-            return _writeUnsafe(records)
+            if !record.isInProgress { releaseProtection(record.id) }
+            return true
         }
     }
 
@@ -194,7 +241,7 @@ final class StatsStore: WatchStatsStoring {
                 return
             }
             records.removeAll { $0.id == id }
-            _writeUnsafe(records)
+            if _writeUnsafe(records) { releaseProtection(id) }
         }
     }
 

@@ -25,7 +25,7 @@ func styledScore(_ score: String, superSize: CGFloat) -> AttributedString {
     return result
 }
 
-/// Lists the last `StatsStore.historyCap` matches, completed and in-progress.
+/// Shows resumable matches first, newest first within each section.
 /// Tapping a row drills into a `MatchStatsView`. In-progress rows include a
 /// "Resume this match" button inside that drill-down.
 struct MatchHistoryView: View {
@@ -66,31 +66,18 @@ struct MatchHistoryView: View {
                 .padding()
             } else {
                 List {
-                    ForEach(records) { record in
-                        Button { selected = record } label: {
-                            rowView(for: record)
-                        }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                StatsStore.shared.removeMatch(id: record.id)
-                                reloadHistory()
-                                if !isHistoryUnreadable {
-                                    WatchMatchSyncService.shared.sendManifest()
-                                }
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                        }
+                    let pending = records.filter(\.isInProgress)
+                    let finished = records.filter { !$0.isInProgress }
+                    if !pending.isEmpty {
+                        Section("In Progress · \(pending.count)") { historyRows(pending) }
                     }
-                    // Always shown at the foot of the list so the count and the
-                    // watch's rolling-cap behaviour are visible, not just near the cap.
-                    Label(
-                        "\(records.count) of \(StatsStore.historyCap) on Apple Watch — oldest is replaced as you add more (synced matches stay on iPhone).",
-                        systemImage: "externaldrive.badge.icloud"
-                    )
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .listRowBackground(Color.clear)
+                    if !finished.isEmpty {
+                        Section("Completed · \(finished.count)") { historyRows(finished) }
+                    }
+                    Text("Latest \(WatchHistory.completedCap) completed and \(WatchHistory.inProgressCap) in progress. Unfinished matches you send with Sync to Watch stay until completed or removed.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .listRowBackground(Color.clear)
                 }
             }
         }
@@ -117,6 +104,25 @@ struct MatchHistoryView: View {
                            totalSteps: record.totalSteps,
                            totalCaloriesKcal: record.totalCaloriesKcal)
                 .environmentObject(viewModel)
+        }
+    }
+
+    private func historyRows(_ records: [MatchRecord]) -> some View {
+        ForEach(records) { record in
+            Button { selected = record } label: {
+                rowView(for: record)
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button(role: .destructive) {
+                    StatsStore.shared.removeMatch(id: record.id)
+                    reloadHistory()
+                    if !isHistoryUnreadable {
+                        WatchMatchSyncService.shared.sendManifest()
+                    }
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
         }
     }
 
