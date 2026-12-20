@@ -65,8 +65,8 @@ recaptured screenshots (In Progress first). Not submitted yet.
 - [x] In App Store Connect, on the 1.5.0 version page: What's New, App Review
   notes, the build. Promotional text and two screenshots were updated too
   (In Progress is listed first); keywords stay.
-- [ ] Answer the new age-rating questions (location sharing, dating) App Store
-  Connect asks for by 15 January 2027.
+- [x] Answer the new age-rating questions (location sharing, dating) App Store
+  Connect asks for by 15 January 2027. The owner answered them on 20 December 2026.
 - [ ] Submit for review.
 - [ ] Tag the uploaded commit `v1.5.0`.
 
