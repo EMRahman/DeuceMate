@@ -90,7 +90,7 @@ async function main() {
   }
   try {
     await page.goto(process.env.PLAYWRIGHT_URL || pathToFileURL(path.resolve(__dirname, "../../docs/website/try.html")).href);
-    await click(root.locator(".phone-body"), "☁ iCloud unavailable — stored on iPhone ›");
+    await root.locator('[data-testid="icloud-status-banner"]').click();
     await guideFits();
     assert.equal(await dialog.locator("li").count(), 4, "cloud guide must retain all native setup steps");
     assert.ok((await dialog.innerText()).includes("but not recorded heart rate, steps, distance, or calories"), "guide must explain which measurements automatic restore excludes");

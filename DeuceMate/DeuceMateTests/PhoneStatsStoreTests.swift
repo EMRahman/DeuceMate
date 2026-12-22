@@ -1,5 +1,6 @@
 // PhoneStatsStoreTests.swift — real canonical archive and Health sidecar I/O.
 import Foundation
+import os
 import DeuceMateCore
 import Testing
 @testable import DeuceMate
@@ -512,5 +513,127 @@ struct PhoneStatsStoreTests {
         #expect(store.loadHistory().count == 1)
         #expect(!FileManager.default.fileExists(atPath: fixture.historyURL.path))
         #expect(!FileManager.default.fileExists(atPath: fixture.healthURL.path))
+    }
+
+    // MARK: - iCloud upload-status re-check
+
+    @MainActor
+    private func waitUntil(timeout: TimeInterval = 1.5, _ condition: () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return condition()
+    }
+
+    @MainActor
+    @Test func uploadStatusRechecksAutomaticallyUntilConfirmedUploaded() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try encode([record(health: false)], to: fixture.historyURL)
+        try encode([UUID](), to: fixture.tombstoneURL)
+        try encode(true, to: fixture.initializedURL)
+
+        // First two checks (immediate post-write + first retry) report not yet
+        // uploaded; the third check confirms both files uploaded.
+        let checks = OSAllocatedUnfairLock(initialState: 0)
+        let store = PhoneStatsStore(storageConfiguration: .init(
+            canonicalDirectoryURL: fixture.canonical,
+            legacyDocumentsDirectoryURL: fixture.legacyDocuments,
+            startsICloudSync: false,
+            iCloudContainerURL: { fixture.iCloud },
+            isUbiquitousItemUploaded: { url in
+                guard url.lastPathComponent == "matchHistory.json" else { return true }
+                return checks.withLock { count in
+                    count += 1
+                    return count >= 3
+                }
+            },
+            uploadStatusRetryDelays: [0.01, 0.01, 0.01]
+        ))
+
+        store.syncICloudBackup()
+
+        let becameUploaded = await waitUntil { store.isBackupUploaded == true }
+        #expect(becameUploaded)
+        // Once confirmed uploaded, no further scheduled re-checks run.
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(checks.withLock { $0 } == 3)
+    }
+
+    @MainActor
+    @Test func uploadStatusRecheckStopsWhenExhaustedAndRefreshesOnDemand() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try encode([record(health: false)], to: fixture.historyURL)
+        try encode([UUID](), to: fixture.tombstoneURL)
+        try encode(true, to: fixture.initializedURL)
+
+        let state = OSAllocatedUnfairLock(initialState: (uploaded: false, checks: 0))
+        let store = PhoneStatsStore(storageConfiguration: .init(
+            canonicalDirectoryURL: fixture.canonical,
+            legacyDocumentsDirectoryURL: fixture.legacyDocuments,
+            startsICloudSync: false,
+            iCloudContainerURL: { fixture.iCloud },
+            isUbiquitousItemUploaded: { url in
+                guard url.lastPathComponent == "matchHistory.json" else { return true }
+                return state.withLock { s in
+                    s.checks += 1
+                    return s.uploaded
+                }
+            },
+            uploadStatusRetryDelays: [0.01, 0.01]
+        ))
+
+        store.syncICloudBackup()
+
+        // 1 immediate check + 2 retries = 3 checks total, then polling stops.
+        let exhausted = await waitUntil { state.withLock { $0.checks == 3 } && store.isBackupUploaded == false }
+        #expect(exhausted)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(state.withLock { $0.checks } == 3)
+
+        // When the daemon later finishes uploading, an on-demand refresh picks
+        // it up without rewriting the backup files.
+        let mtimeBefore = try fixture.iCloudHistoryURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        state.withLock { $0.uploaded = true }
+        store.refreshICloudUploadStatus()
+
+        let confirmed = await waitUntil { store.isBackupUploaded == true }
+        #expect(confirmed)
+        let mtimeAfter = try fixture.iCloudHistoryURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        #expect(mtimeAfter == mtimeBefore)
+    }
+
+    @MainActor
+    @Test func uploadStatusRecheckDoesNotReportBackedUpWhenLocalChangesAreUnpushed() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try encode([record(health: false)], to: fixture.historyURL)
+        try encode([UUID](), to: fixture.tombstoneURL)
+        try encode(true, to: fixture.initializedURL)
+
+        let uploaded = OSAllocatedUnfairLock(initialState: false)
+        let store = PhoneStatsStore(storageConfiguration: .init(
+            canonicalDirectoryURL: fixture.canonical,
+            legacyDocumentsDirectoryURL: fixture.legacyDocuments,
+            startsICloudSync: false,
+            iCloudContainerURL: { fixture.iCloud },
+            isUbiquitousItemUploaded: { _ in uploaded.withLock { $0 } },
+            uploadStatusRetryDelays: [0.05]
+        ))
+
+        store.syncICloudBackup()
+        let sawPending = await waitUntil { store.isBackupUploaded == false }
+        #expect(sawPending)
+
+        // A newer match saves locally before the retry fires; even if the old
+        // iCloud files finish uploading, the store must not claim backed up.
+        store.appendMatch(record(health: false))
+        uploaded.withLock { $0 = true }
+        store.refreshICloudUploadStatus()
+        try? await Task.sleep(for: .milliseconds(80))
+        #expect(store.isBackupUploaded == false)
     }
 }

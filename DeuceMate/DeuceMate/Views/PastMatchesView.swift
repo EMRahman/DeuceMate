@@ -116,7 +116,8 @@ struct PastMatchesView: View {
     @State private var archiveFilter = MatchArchiveFilter()
     @State private var showArchiveSearch = false
     @State private var isListDragging = false
-    @State private var showArchiveDetails = false
+    @State private var showICloudStatusPopover = false
+    @State private var pendingICloudAction: PendingICloudAction?
     @FocusState private var isSearchFieldFocused: Bool
     @State private var selected: MatchRecord?
     @State private var reviewPrompt = ReviewPromptCoordinator()
@@ -148,6 +149,11 @@ struct PastMatchesView: View {
         let record: MatchRecord
         let onWatch: Bool
         var id: UUID { record.id }
+    }
+
+    private enum PendingICloudAction {
+        case guide
+        case diagnostics
     }
 
     private static let dateFormatter: DateFormatter = {
@@ -271,37 +277,45 @@ struct PastMatchesView: View {
             let results = archiveFilter.results(in: pastRecords, watchIDs: syncService.isPaired ? syncService.onWatchIDs : [])
             let inProgressResults = results.filter(\.isInProgress)
             let completedResults = results.filter { !$0.isInProgress }
-            let pausedBackup = store.iCloudBackupStatus == .pausedDamagedArchive
-            let iCloudShownAbovePastMatches = !inProgressResults.isEmpty && (completedResults.isEmpty || pausedBackup)
 
             if showArchiveSearch || archiveFilter.isActive {
                 archiveSearch
             }
 
-            // Periodic manual archive export reminder — first section above
-            // Trends when due, hidden while a live match is active, while a
-            // restore prompt is open, or on the dismissal that requested a
-            // review (ARCHIVE_EXPORT_REMINDER_PLAN.md §2.1, §5.4).
+            // Inline iCloud banner only when backup needs attention or is
+            // restoring. Healthy / pending-upload / intentionally-off states
+            // stay quiet in the navigation bar so the screen isn't cluttered.
+            if !archiveFilter.isActive {
+                iCloudBannerSection
+            }
+
+            // Periodic manual archive export reminder — above Trends when due,
+            // hidden while a live match is active, while a restore prompt is
+            // open, or on the dismissal that requested a review
+            // (ARCHIVE_EXPORT_REMINDER_PLAN.md §2.1, §5.4).
             exportReminderSection(hasLiveMatch: hasLiveMatch)
 
-            // Trends — reads store.history directly, not pastRecords,
+            // Combined headerless overview card: Trends + Opponents.
+            // Trends reads store.history directly, not pastRecords,
             // since watch-mirror rows may carry no stats (§6.1 of
             // docs/features/PERFORMANCE_TRENDS_PLAN.md).
             if !archiveFilter.isActive {
-                TrendsSection(records: store.history)
-                OpponentsSection(records: store.history, forgotten: store.forgottenPlayers)
+                Section {
+                    TrendsSection(records: store.history)
+                    OpponentsSection(records: store.history, forgotten: store.forgottenPlayers)
+                }
             }
 
             // Live Match section
-            liveMatchSection(activeID: activeID, pastRecordsEmpty: pastRecords.isEmpty)
+            liveMatchSection(activeID: activeID)
 
-            // Past Matches — the phone archive plus matches still on the
-            // watch but removed from the phone (rendered from the watch
-            // mirror, badged "On Apple Watch only"). Mirror rows are
-            // hidden when no watch is paired. In-progress matches appear first
-            // in their own section, matching the Watch history layout.
+            // Matches — the phone archive plus matches still on the watch but
+            // removed from the phone (rendered from the watch mirror, badged
+            // "On Apple Watch only"). Mirror rows are hidden when no watch is
+            // paired. In-progress matches appear first in their own section,
+            // matching the Watch history layout.
             if results.isEmpty && archiveFilter.isActive {
-                ContentUnavailableView("No matching past matches", systemImage: "magnifyingglass",
+                ContentUnavailableView("No matching matches", systemImage: "magnifyingglass",
                                        description: Text("Try another player or filter."))
             }
             if !inProgressResults.isEmpty {
@@ -310,18 +324,7 @@ struct PastMatchesView: View {
                         pastMatchRow(record, archiveIDs: archiveIDs)
                     }
                 } header: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("In Progress · \(inProgressResults.count)")
-                        if !archiveFilter.isActive {
-                            if completedResults.isEmpty {
-                                archiveStatusHeader(includeICloud: true)
-                            } else if pausedBackup {
-                                iCloudStatusLabel
-                                    .font(.footnote)
-                                    .textCase(nil)
-                            }
-                        }
-                    }
+                    Text("In Progress · \(inProgressResults.count)")
                 }
             }
             if !completedResults.isEmpty {
@@ -330,19 +333,13 @@ struct PastMatchesView: View {
                         pastMatchRow(record, archiveIDs: archiveIDs)
                     }
                 } header: {
-                    // The summary and iCloud line sit under the title, not in
-                    // the footer, so a paused backup shows without scrolling
-                    // past every match.
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Past Matches")
-                        if !archiveFilter.isActive {
-                            archiveStatusHeader(includeICloud: !iCloudShownAbovePastMatches)
-                        }
-                    }
+                    Text("Completed · \(completedResults.count)")
                 }
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(12)
+        .contentMargins(.top, 8, for: .scrollContent)
         .scrollDismissesKeyboard(.immediately)
         .modifier(PullToRevealSearchModifier(isRevealed: $showArchiveSearch, isDragging: $isListDragging))
         .accessibilityAction(named: "Search matches") {
@@ -420,11 +417,15 @@ struct PastMatchesView: View {
                 .accessibilityLabel("Manual match entry")
             }
             ToolbarItem(placement: .navigationBarTrailing) {
+                iCloudToolbarButton
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     showSettings = true
                 } label: {
                     Image(systemName: "gear")
                 }
+                .accessibilityLabel("Settings")
             }
         }
         .archiveExportFlow(
@@ -577,8 +578,10 @@ struct PastMatchesView: View {
                     Label("Enter a match manually", systemImage: "square.and.pencil")
                 }
                 .buttonStyle(.bordered)
-                iCloudStatusLabel
-                    .font(.footnote)
+                if showsInlineICloudBanner(store.iCloudBackupStatus) {
+                    iCloudStatusLabel
+                        .font(.footnote)
+                }
             }
         }
     }
@@ -963,8 +966,8 @@ struct PastMatchesView: View {
             try? await Task.sleep(for: .seconds(1))
             guard selected == nil, pendingDelete == nil, scenePhase == .active,
                   !showSettings, !scoreboard.isPresented, !showManualEntry,
-                  !showICloudGuide, !showRestorePrompt, !showArchiveExport,
-                  !showArchiveDiagnostics,
+                  !showICloudGuide, !showICloudStatusPopover, !showRestorePrompt,
+                  !showArchiveExport, !showArchiveDiagnostics,
                   reviewPrompt.shouldRequestReviewOnClose(history: store.history, now: closedAt)
             else {
                 deferExportReminderUntilNextAppear = false
@@ -982,55 +985,65 @@ struct PastMatchesView: View {
 
     @ViewBuilder
     private func rowView(for record: MatchRecord, location: MatchStorageLocation) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .center) {
-                Text(MatchChronology.caption(record, formatter: Self.dateFormatter))
+                // Date only: the section already says whether the match is
+                // finished or in progress, so "Finished" / "Last activity"
+                // would repeat it.
+                Text(Self.rowDateText(MatchChronology.date(record)))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Spacer()
-                HStack(spacing: 4) {
+                HStack(spacing: 6) {
                     statusBadge(for: record)
                     storageBadge(for: record, location: location)
                 }
             }
 
-            if let score = record.isInProgress ? inProgressScoreString(for: record) : scoreString(for: record) {
-                Text(styledScore(score, superSize: 11))
-                    .font(.title3.weight(.bold).monospacedDigit())
-                    .foregroundStyle(.primary)
+            HStack(alignment: .firstTextBaseline) {
+                if let score = record.isInProgress ? inProgressScoreString(for: record) : scoreString(for: record) {
+                    Text(styledScore(score, superSize: 11))
+                        .font(.title3.weight(.bold).monospacedDigit())
+                        .foregroundStyle(.primary)
+                }
+                Spacer(minLength: 8)
+                resultPill(for: record)
             }
 
-            MatchTagsCaption(tags: record.tags, matchType: record.matchType)
+            // Players, competition, format and type on one line.
+            MatchTagsCaption(tags: record.tags, matchType: record.matchType, detail: formatLabel(for: record))
             if let status = syncService.transferStatus[record.id], syncService.isPaired {
                 Label(status.message, systemImage: status.canRetry ? "exclamationmark.circle" : "applewatch")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-
-            HStack(spacing: 8) {
-                if !record.isInProgress && record.iWon == nil {
-                    Text("Draw")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(theme.colors.server)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(theme.colors.server.opacity(0.15)))
-                } else if let won = didWin(record) {
-                    let tint = won ? theme.colors.me : theme.colors.opponent
-                    Text(won ? "Won" : "Lost")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(tint)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(tint.opacity(0.15)))
-                }
-                Text(formatLabel(for: record))
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-            }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 2)
         .contentShape(Rectangle())
+    }
+
+    /// Won / Lost / Draw, on the score line. Nothing while in progress.
+    @ViewBuilder
+    private func resultPill(for record: MatchRecord) -> some View {
+        if !record.isInProgress && record.iWon == nil {
+            pill("Draw", tint: theme.colors.server)
+        } else if let won = didWin(record) {
+            pill(won ? "Won" : "Lost", tint: won ? theme.colors.me : theme.colors.opponent)
+        }
+    }
+
+    private func pill(_ text: String, tint: Color) -> some View {
+        Text(text)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(tint.opacity(0.15)))
+    }
+
+    /// "19 Dec 2026 · 20:34" in the user's locale and clock.
+    static func rowDateText(_ date: Date) -> String {
+        "\(date.formatted(date: .abbreviated, time: .omitted)) · \(date.formatted(date: .omitted, time: .shortened))"
     }
 
     @ViewBuilder
@@ -1043,21 +1056,16 @@ struct PastMatchesView: View {
                 .padding(.vertical, 3)
                 .background(Capsule().fill(theme.colors.server.opacity(0.15)))
         } else if record.isInProgress {
-            Label("In Progress", systemImage: "pause.circle")
-                .font(.caption2.weight(.medium))
+            // The section title already says "In Progress"; the bare glyph is enough.
+            Image(systemName: "pause.circle")
+                .font(.caption2)
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Color(.secondarySystemFill)))
+                .accessibilityLabel("In progress")
         } else if hasPointStats(record) {
-            Label("Stats", systemImage: "chart.bar.fill")
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Color(.secondarySystemFill)))
+            // Most matches have point stats, so only the exception is badged.
+            EmptyView()
         } else {
-            Label("Score", systemImage: "list.number")
+            Label("Score only", systemImage: "list.number")
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 7)
@@ -1075,19 +1083,20 @@ struct PastMatchesView: View {
     private func storageBadge(for record: MatchRecord, location: MatchStorageLocation) -> some View {
         switch location {
         case .both:
-            badgeCapsule {
-                HStack(spacing: 2) {
-                    Image(systemName: "applewatch")
-                    Image(systemName: "iphone")
-                }
-                .accessibilityLabel("Stored on Apple Watch and iPhone")
+            HStack(spacing: 2) {
+                Image(systemName: "applewatch")
+                Image(systemName: "iphone")
             }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Stored on Apple Watch and iPhone")
         case .phoneOnly:
             if syncService.isPaired {
-                badgeCapsule {
-                    Image(systemName: "iphone")
-                        .accessibilityLabel("Stored on iPhone only")
-                }
+                Image(systemName: "iphone")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Stored on iPhone only")
             }
         case .watchOnly:
             // On the watch but not yet in the iPhone archive — at risk if the user
@@ -1122,50 +1131,198 @@ struct PastMatchesView: View {
 
     // MARK: - Helpers
 
-    /// Compact summary shown under the section title; expands on tap to explain
-    /// the Watch's rolling limits without turning the archive header into a wall
-    /// of text.
-    private var archiveCountText: String {
-        let count = store.history.count
-        let noun = count == 1 ? "match" : "matches"
-        return "\(count) \(noun) kept on iPhone"
-    }
-
+    /// Shown in the iCloud status popover: where the history lives and the
+    /// Watch's rolling limits.
     private var archiveDetailsText: String {
-        "Your full history stays here. Apple Watch keeps up to \(WatchHistory.completedCap) completed and \(WatchHistory.inProgressCap) in progress."
+        "Your full history stays on this iPhone. Apple Watch keeps up to \(WatchHistory.completedCap) completed and \(WatchHistory.inProgressCap) in progress."
     }
 
-    @ViewBuilder
-    private func archiveStatusHeader(includeICloud: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button {
-                withAnimation(.snappy) { showArchiveDetails.toggle() }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(archiveCountText)
-                    Image(systemName: showArchiveDetails ? "chevron.up" : "chevron.down")
-                        .font(.caption2.weight(.semibold))
-                }
-                .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("archive-summary-toggle")
-            .accessibilityHint(showArchiveDetails ? "Hides Watch storage limits" : "Shows Watch storage limits")
+    /// States that need the user's attention (or are actively restoring) and
+    /// therefore surface as a compact inline banner at the top of the list.
+    private func showsInlineICloudBanner(_ status: ICloudBackupCopy) -> Bool {
+        switch status {
+        case .pausedDamagedArchive, .unavailable, .pendingRestore, .restoring:
+            return true
+        case .backedUp, .pendingUpload, .notBackedUp:
+            return false
+        }
+    }
 
-            if showArchiveDetails {
-                Text(archiveDetailsText)
-                    .foregroundStyle(.secondary)
-            }
-            if includeICloud {
-                iCloudStatusLabel
+    /// Compact inline top banner shown only when iCloud backup is paused,
+    /// unavailable, waiting for restore, or actively restoring. Keeps critical
+    /// states visible without scrolling while taking zero space when healthy.
+    @ViewBuilder
+    private var iCloudBannerSection: some View {
+        let status = store.iCloudBackupStatus
+        if showsInlineICloudBanner(status) {
+            Section {
+                switch status {
+                case .pausedDamagedArchive:
+                    Button { showArchiveDiagnostics = true } label: {
+                        HStack(spacing: 6) {
+                            Label(status.text, systemImage: status.systemImage)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.orange)
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.orange)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("icloud-status-banner")
+                    .accessibilityHint("Opens Archive Diagnostics")
+                case .unavailable:
+                    Button { showICloudGuide = true } label: {
+                        HStack(spacing: 6) {
+                            Label(status.text, systemImage: status.systemImage)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.orange)
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.orange)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("icloud-status-banner")
+                    .accessibilityHint("Shows steps to enable iCloud Drive")
+                case .pendingRestore:
+                    Button { showRestorePrompt = true } label: {
+                        HStack(spacing: 6) {
+                            Label(status.text, systemImage: status.systemImage)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.blue)
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.blue)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("icloud-status-banner")
+                    .accessibilityHint("Shows iCloud restore options")
+                case .restoring:
+                    Label(status.text, systemImage: status.systemImage)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("icloud-status-banner")
+                case .backedUp, .pendingUpload, .notBackedUp:
+                    EmptyView()
+                }
             }
         }
-        .font(.footnote)
-        .textCase(nil)
+    }
+
+    /// Quiet cloud icon in the trailing navigation bar beside Settings.
+    /// Paused-backup and pending-restore states go straight to their fix;
+    /// every other state opens a lightweight popover with status, Watch
+    /// storage limits, and a shortcut to Archive Diagnostics (and the iCloud
+    /// Drive guide when off/unavailable).
+    @ViewBuilder
+    private var iCloudToolbarButton: some View {
+        let status = store.iCloudBackupStatus
+        Button {
+            switch status {
+            case .pausedDamagedArchive:
+                showArchiveDiagnostics = true
+            case .pendingRestore:
+                showRestorePrompt = true
+            case .pendingUpload:
+                store.refreshICloudUploadStatus()
+                showICloudStatusPopover = true
+            case .backedUp, .restoring, .notBackedUp, .unavailable:
+                showICloudStatusPopover = true
+            }
+        } label: {
+            if let tint = iCloudTint(status) {
+                Image(systemName: status.systemImage)
+                    .foregroundStyle(tint)
+            } else {
+                Image(systemName: status.systemImage)
+            }
+        }
+        .accessibilityLabel(status.text)
+        .accessibilityIdentifier("icloud-status-button")
+        .popover(isPresented: $showICloudStatusPopover, arrowEdge: .top) {
+            iCloudStatusPopover
+        }
     }
 
     @ViewBuilder
-    private func liveMatchSection(activeID: UUID?, pastRecordsEmpty: Bool) -> some View {
+    private var iCloudStatusPopover: some View {
+        let status = store.iCloudBackupStatus
+        VStack(alignment: .leading, spacing: 10) {
+            Label(status.text, systemImage: status.systemImage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(status == .unavailable ? AnyShapeStyle(.orange) : AnyShapeStyle(.primary))
+
+            Text(archiveDetailsText)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Divider()
+
+            if status == .notBackedUp || status == .unavailable {
+                Button {
+                    pendingICloudAction = .guide
+                    showICloudStatusPopover = false
+                } label: {
+                    Label("Turn On iCloud Drive…", systemImage: "icloud")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .font(.subheadline)
+                .foregroundStyle(.blue)
+                .accessibilityIdentifier("icloud-popover-guide")
+            }
+
+            Button {
+                pendingICloudAction = .diagnostics
+                showICloudStatusPopover = false
+            } label: {
+                Label("Archive Diagnostics…", systemImage: "doc.text.magnifyingglass")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .font(.subheadline)
+            .foregroundStyle(.primary)
+            .accessibilityIdentifier("icloud-popover-diagnostics")
+        }
+        .padding()
+        .frame(width: 280)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("icloud-status-popover")
+        .presentationCompactAdaptation(.popover)
+        .onDisappear {
+            guard let action = pendingICloudAction else { return }
+            pendingICloudAction = nil
+            DispatchQueue.main.async {
+                switch action {
+                case .guide: showICloudGuide = true
+                case .diagnostics: showArchiveDiagnostics = true
+                }
+            }
+        }
+    }
+
+    private func iCloudTint(_ status: ICloudBackupCopy) -> Color? {
+        switch status {
+        case .backedUp: return nil
+        case .unavailable, .pausedDamagedArchive: return .orange
+        case .pendingRestore: return .blue
+        case .notBackedUp, .pendingUpload, .restoring: return .secondary
+        }
+    }
+
+    @ViewBuilder
+    private func liveMatchSection(activeID: UUID?) -> some View {
         let storedLive = store.history.first(where: { $0.id == activeID })
         let compactLive = syncService.liveState?.record
         if let displayRecord = liveSectionDisplayRecord(stored: storedLive, live: compactLive) {
@@ -1195,13 +1352,6 @@ struct PastMatchesView: View {
                 .buttonStyle(.plain)
             } header: {
                 Text("Live Match")
-            } footer: {
-                // Show iCloud status here only when there are no past
-                // records; otherwise it appears under the Past Matches title.
-                if pastRecordsEmpty {
-                    iCloudStatusLabel
-                        .font(.footnote)
-                }
             }
         }
     }

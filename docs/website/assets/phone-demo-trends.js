@@ -201,17 +201,16 @@
     return row;
   }
   function headline(phone) {
-    var h = phone.h, list = scoped(phone.records(), { window: "all" }), card = phone.card(), canOpen = list.length >= 3 || scoped(phone.records(), { window: "all", includeInProgress: true }).length >= 3;
-    card.classList.add("phone-trends-card");
-    if (list.length < 3) card.append(h("div", { class: "phone-trends-locked" }, phone.icon("lock"), phone.note(canOpen ? "Track " + (3 - list.length) + " more completed matches — or open Trends and include your in-progress match." : "Track " + (3 - list.length) + " more tracked " + (list.length === 2 ? "match" : "matches") + " to see performance trends.")));
-    else headlineIDs.forEach(function (id) { card.append(trendRow(phone, series(id, list), list.length)); });
+    var h = phone.h, list = scoped(phone.records(), { window: "all" }), block = h("div", { class: "phone-trends-card" }), canOpen = list.length >= 3 || scoped(phone.records(), { window: "all", includeInProgress: true }).length >= 3;
+    if (list.length < 3) block.append(h("div", { class: "phone-trends-locked" }, phone.icon("lock"), phone.note(canOpen ? "Track " + (3 - list.length) + " more completed matches — or open Trends and include your in-progress match." : "Track " + (3 - list.length) + " more tracked " + (list.length === 2 ? "match" : "matches") + " to see performance trends.")));
+    else headlineIDs.forEach(function (id) { block.append(trendRow(phone, series(id, list), list.length)); });
     if (canOpen) {
-      card.setAttribute("role", "button"); card.tabIndex = 0; card.setAttribute("aria-label", "Performance Trends");
-      card.append(h("span", { class: "phone-trends-chevron", "aria-hidden": "true" }, "›"));
-      card.onclick = function () { phone.navigate("trends"); };
-      card.onkeydown = function (event) { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); phone.navigate("trends"); } };
+      block.setAttribute("role", "button"); block.tabIndex = 0; block.setAttribute("aria-label", "Performance Trends");
+      block.append(h("span", { class: "phone-trends-chevron", "aria-hidden": "true" }, "›"));
+      block.onclick = function () { phone.navigate("trends"); };
+      block.onkeydown = function (event) { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); phone.navigate("trends"); } };
     }
-    return h("div", { class: "phone-trends-section" }, phone.heading("Trends"), card);
+    return block;
   }
   function render(phone) {
     var h = phone.h, root = h("div", { class: "phone-report pr-trends" }), content = h("div", { class: "pr-scroll" }), controls = h("div", { class: "pr-trend-filters" }), selections = {};

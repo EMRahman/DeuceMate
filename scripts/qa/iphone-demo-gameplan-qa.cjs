@@ -20,7 +20,7 @@ const OUT = "/tmp/deucemate-iphone-qa";
     });
     const openAlice = async () => {
       await page.evaluate(() => { window.DeuceMatePhone.closeSheet(); window.DeuceMatePhone.navigate("matches"); });
-      await ph.getByRole("button", { name: /Head-to-head records/ }).click();
+      await ph.getByRole("button", { name: /^Opponents,/ }).click();
       await ph.locator("button.mi-row", { hasText: "Alice Morgan" }).click();
       await ph.getByText("Head to Head · Singles").waitFor();
     };

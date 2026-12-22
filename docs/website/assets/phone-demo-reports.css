@@ -468,7 +468,7 @@
 /* Match Info (MatchInfoSection / editors / comparison) and archive-row caption */
 .phone-row-caption { display:flex; align-items:center; gap:5px; margin-top:2px; font-size:13px; color:#98989e; min-width:0; }
 .phone-row-caption .phone-icon { width:12px; height:12px; flex:none; }
-.phone-row-caption-text { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.phone-row-caption-text { overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
 .phone-frame .mi-row.mi-tint .mi-row-title { color:#0a84ff; }
 .phone-frame .mi-opponents > .phone-icon:first-child { color:#34c759; }
 .phone-frame .mi-card { padding:0; }
@@ -616,3 +616,4 @@
 .phone-device-dialog .gp-match-copy { display:flex; flex-direction:column; gap:2px; }
 .phone-device-dialog .gp-match-copy span { color:var(--sheet-secondary); font-size:13px; }
 .phone-device-dialog .gp-preview { width:100%; box-sizing:border-box; min-height:420px; padding:12px; border:0; border-radius:12px; background:var(--sheet-card); color:var(--sheet-text); font:12px/1.4 ui-monospace,monospace; resize:none; }
+.phone-row-caption .phone-row-format { font-size:inherit; }

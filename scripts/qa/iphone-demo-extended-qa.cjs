@@ -403,7 +403,8 @@ async function main() {
     // Archive action menu and delete cancellation preserve both archive
     // contents and row visibility.
     const beforeDelete = await state(mobile.page);
-    const row = root.locator(".phone-match-wrap").filter({ hasText: /In Progress|Score|Stats/ }).first();
+    // Any archive row except the live match (rows no longer carry a Stats badge).
+    const row = root.locator(".phone-match-wrap").filter({ hasNotText: /\bLive\b/ }).first();
     await row.getByRole("button", { name: /Match actions/ }).click();
     const actionsDialog = root.locator(".phone-dialog");
     await (await button(actionsDialog, "Delete Permanently")).click();

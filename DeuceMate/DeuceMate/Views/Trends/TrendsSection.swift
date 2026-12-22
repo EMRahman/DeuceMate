@@ -1,10 +1,9 @@
-// TrendsSection.swift — the "Trends" section on the archive screen
-// (PastMatchesView), above Live Match / Past Matches. Four headline
-// sparklines plus a NavigationLink into the full TrendsView. Mirrors
-// RecCoachSection's shape: a self-contained struct that emits its own
-// Section, with a "needs N more" line instead of vanishing on thin data —
-// a deliberate departure from the hide-when-empty idiom, since hiding here
-// would mean a new user never discovers the feature (OQ-3).
+// TrendsSection.swift — the Trends row on the archive screen (PastMatchesView),
+// placed in the combined top card above Opponents. Four headline sparklines
+// inside a NavigationLink into the full TrendsView, with a "needs N more" line
+// instead of vanishing on thin data — a deliberate departure from the
+// hide-when-empty idiom, since hiding here would mean a new user never
+// discovers the feature (OQ-3).
 // See docs/features/PERFORMANCE_TRENDS_PLAN.md §6.1, §6.6.
 import SwiftUI
 import DeuceMateCore
@@ -77,7 +76,7 @@ struct TrendsSection: View {
     }
 
     var body: some View {
-        Section {
+        Group {
             if let needed = matchesNeeded {
                 if reachableViaInProgress {
                     NavigationLink {
@@ -90,7 +89,7 @@ struct TrendsSection: View {
                     thinDataLabel(needed: needed)
                 }
             } else {
-                // The whole card is the navigation target — not just a
+                // The whole row is the navigation target — not just a
                 // separate "See all trends" row — so any tap on a sparkline
                 // opens the full screen. The system supplies the chevron
                 // disclosure hint automatically for a NavigationLink row in
@@ -98,12 +97,11 @@ struct TrendsSection: View {
                 NavigationLink {
                     TrendsView(samples: samplesCache.samples, opponents: samplesCache.opponents)
                 } label: {
-                    VStack(spacing: 6) {
+                    VStack(spacing: 4) {
                         ForEach(headline) { series in
                             TrendSparkline(series: series, displayMode: .rate, color: theme.colors.me, sampleCount: completedOnly.count)
                         }
                     }
-                    .padding(.vertical, 2)
                 }
                 // Each TrendSparkline already ignores its own children for
                 // accessibility and states its own label; wrapping four of
@@ -115,8 +113,6 @@ struct TrendsSection: View {
                 .accessibilityLabel(Text(headlineAccessibilitySummary))
                 .accessibilityHint(Text("Opens Trends"))
             }
-        } header: {
-            Text("Trends")
         }
         .onAppear {
             samplesCache.refresh(records: records)

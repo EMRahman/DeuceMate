@@ -71,7 +71,7 @@ const path = require("path"), { pathToFileURL } = require("url"), assert = requi
     phone.replaceRecords(records);
   }, rec.id);
   await page.evaluate(() => window.DeuceMatePhone.navigate("matches"));
-  await ph.getByRole("button", { name: /Head-to-head records/ }).click();
+  await ph.getByRole("button", { name: /^Opponents,/ }).click();
   await ph.locator("button.mi-row", { hasText: "Alex" }).click();
   await ph.getByText("Head to Head · Singles").waitFor();
   const headings = await ph.locator(".phone-sheet-content .pr-native-section-title").allTextContents();

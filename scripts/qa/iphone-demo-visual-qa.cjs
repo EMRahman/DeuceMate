@@ -33,10 +33,12 @@ async function main() {
   try {
     await page.goto(process.env.PLAYWRIGHT_URL || pathToFileURL(path.resolve(__dirname, "../../docs/website/try.html")).href);
     const uncategorizedRecord = await page.evaluate(() => window.DeuceMatePhone.records().find(r => r.endTime && r.stats.length && r.stats.every(p => p.outcome === "uncategorized")));
-    if (uncategorizedRecord) assert.equal(await root.locator(`.phone-match-wrap[data-match-id="${uncategorizedRecord.id}"] .phone-row-badge`).first().innerText(), "Stats", "native archive Stats badge depends on point history, independently of outcome categorization");
+    // Native badges only the exception: a match with point history (categorized
+    // or not) has no "Score only" badge.
+    if (uncategorizedRecord) assert.equal(await root.locator(`.phone-match-wrap[data-match-id="${uncategorizedRecord.id}"] .phone-row-badge`, {hasText: "Score only"}).count(), 0, "native archive badge depends on point history, independently of outcome categorization");
     await appearance("archive", root.locator(".phone-trends-card"), "rgb(0, 0, 0)");
     assert.equal(await color(root.locator(".phone-row-score").first(), "color"), "rgb(0, 0, 0)", "light archive scores must use native primary black text");
-    await click(root.locator(".phone-body"), "☁ iCloud unavailable — stored on iPhone ›");
+    await root.locator('[data-testid="icloud-status-banner"]').click();
     const guide = root.locator(".phone-dialog");
     for (const scheme of ["light", "dark", "light"]) {
       await page.emulateMedia({colorScheme: scheme});
