@@ -23,10 +23,42 @@ through. All ten are 1320 x 2868 with no alpha — a set must be one size.
 | 4 | `iphone-6.9/01-match-overview.png` | raw — result, Match Info and graph |
 | 5 | `iphone-6.9/08-compare-previous-match.png` | raw — Compare with Previous Match |
 | 6 | `iphone-6.9/04-coaching-insights.png` | raw — ranked Coaching Insights |
-| 7 | `iphone-6.9/05-match-archive.png` | raw — Trends, Opponents and match history |
+| 7 | `iphone-6.9/05-match-archive.png` | raw — In Progress first, then Past Matches |
 | 8 | `iphone-6.9/06-trends-overview.png` | raw — Trends filters and Errors |
 | 9 | `iphone-6.9/09-opponent-head-to-head.png` | raw — opponent playing style, head-to-head and Prepare Game Plan |
 | 10 | `iphone-6.9/10-game-plan.png` | raw — Prepare Game Plan, ready on arrival |
+
+### What changed for 1.5.0
+
+1.5.0 lists unfinished matches first on both apps, so the two screenshots that
+show a match list were recaptured on 20 December 2026 and uploaded to App Store
+Connect the same day. Slot order is unchanged.
+
+- `iphone-6.9/05-match-archive.png` (slot 7) — the Matches screen with
+  **In Progress · 1** above **Past Matches**, "Backed up to iCloud", Trends and
+  Opponents. iPhone 18 Pro Max simulator (iOS 27.2), status bar 9:41.
+- `watch-45mm/06-watch-past-matches.png` (slot 6) — **In Progress · 1** above
+  **Completed · 25**. Apple Watch Series 7 45 mm simulator (watchOS 26.2); this
+  replaces the 6 August physical-device capture. `simctl status_bar` doesn't
+  work on watchOS, so the clock shows the capture time.
+- `iphone-6.9-marketing/01-watch-and-iphone.png` (slot 1) — rebuilt with
+  `marketing/build.sh`, because it composites `05-match-archive.png`. Ads 2 and
+  3 don't use either new capture and are unchanged.
+
+Both captures come from a sanitized copy of the owner's 20 December archive
+(68 matches, 1 in progress): every player renamed to a generic name and all
+notes and playing-style notes removed. The archive was seeded with
+`DeuceMateArchiveTool seed`; the Watch got the latest 25 completed and 1
+unfinished match as `matchHistory.json`.
+
+> **The iCloud line needed a scratch build.** Simulators here can't turn on
+> iCloud Drive, so the real app shows "iCloud unavailable". The iPhone capture
+> came from a throwaway build in a separate clone whose
+> `PhoneStatsStore.iCloudBackupStatus` returned `.backedUp`; that change was
+> never committed. The Matches-screen export reminder was also switched off on
+> the simulator (`archiveExportReminderEnabled` = NO). A DEBUG-only screenshot
+> mode that does both is a planned follow-up, so the next capture needs no
+> patch.
 
 ### What changed for 1.4.0
 
@@ -95,8 +127,8 @@ of the same archive.
    overlays, and outcome filters
 3. `03-match-stats.png` - outcome and serve comparisons
 4. `04-coaching-insights.png` - match duration and ranked coaching
-5. `05-match-archive.png` - Trends summary, Opponents, and match history with
-   player captions
+5. `05-match-archive.png` - In Progress above Past Matches, the iCloud line,
+   Trends summary and Opponents (recaptured for 1.5.0)
 6. `06-trends-overview.png` - trend filters including competition and opponent,
    Errors, and Serve & Return
 7. `07-trends-serve-return.png` - Serve & Return and Attack history (not uploaded
@@ -122,10 +154,11 @@ slot. App Store Connect scales this highest-resolution set for smaller iPhones.
 
 Directory: [`watch-45mm/`](./watch-45mm/)
 
-All six PNGs are **396 x 484**, portrait, with no alpha. All were captured
-manually on a physical Apple Watch Series 7 45 mm — the four new 1.1.0 shots
-on 19 August 2026, the two carried over on 6 August 2026. None are simulator
-captures.
+All six PNGs are **396 x 484**, portrait, with no alpha. Items 1–5 were
+captured manually on a physical Apple Watch Series 7 45 mm — the four new 1.1.0
+shots on 19 August 2026, `03` on 6 August 2026. Item 6 was recaptured for 1.5.0
+on 20 December 2026 on a Series 7 45 mm simulator (see "What changed for 1.5.0"
+above).
 
 1. `01-watch-home.png` - start screen: remembered setup row and the
    Points / Health / Pulse tracking chips
@@ -133,7 +166,7 @@ captures.
 3. `03-watch-live-scoreboard.png` - the primary live-scoring experience
 4. `04-watch-changeover-prompt.png` - the set-complete changeover modal
 5. `05-watch-changeover-sticky.png` - the sticky ends reminder that follows it
-6. `06-watch-past-matches.png` - synced match history and statistics access
+6. `06-watch-past-matches.png` - In Progress above Completed, synced history
 
 Reordered for 1.1.0 to run in the order a player meets them — set up, score,
 change ends, review — rather than leading with the scoreboard. Items 1, 2, 4
@@ -151,7 +184,8 @@ All six were uploaded into the same 396 x 484 Watch set.
 
 Every PNG was opened for a visual check and verified with `sips` for its exact
 pixel dimensions and `hasAlpha: no`. The iPhone capture UI test passed against
-the seeded real archive; the current Watch images are physical-device captures.
+the seeded real archive; Watch images 1–5 are physical-device captures and 6 is
+a simulator capture (1.5.0).
 
 The supplied full-fidelity archive restores the match's recorded steps,
 calories, and heart-rate samples alongside its score and point outcomes. Those
