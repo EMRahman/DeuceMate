@@ -75,7 +75,7 @@ async function testDoublesReceiverAskedOnce(browser) {
   } finally { await close(c); }
 }
 
-// Doubles reports: Us / Opponent labels, and outcome pills for each player.
+// Doubles reports: Us / Opponent labels, and a player filter in each graph section.
 async function testDoublesOutcomePills(browser) {
   const c = await fresh(browser);
   try {
@@ -88,21 +88,26 @@ async function testDoublesOutcomePills(browser) {
       });
       phone.updateRecord(record.id, saved => { saved.stats = record.stats; });
       const count = player => T.doublesOutcomeBreakdown(record.stats).counts[player]?.winner || 0;
-      return {id: record.id, partner: count('partner'), s1: count('opponentS1')};
+      return {id: record.id, partner: count('partner'), s1: count('opponentS1'), allUs: count('partner') + count('me')};
     });
     await c.root.locator(`[data-match-id="${expected.id}"] .phone-match-row`).click();
     check((await c.root.locator('.pr-legend-opp').first().textContent()) === 'Opponent', 'the graph legend must say Opponent');
     await c.root.getByRole('button', {name: 'Expand graph', exact: true}).click();
     const controls = c.root.locator('.pr-graph-controls');
-    check((await controls.locator('.pr-pill-side').allTextContents()).slice(0, 6).join() === 'Us,Me,Partner,Opponent,S1,S2', 'each player needs outcome pills under their team');
+    const players = section => controls.getByRole('group', {name: section + ' players', exact: true});
+    for (const section of ['Outcomes', 'Serving', 'Ending Shots']) {
+      check((await players(section).locator('button').allTextContents()).join() === 'Me,Partner,S1,S2', section + ' needs the four player pills');
+    }
     const marks = c.root.locator('.pr-expanded-stage [aria-label*="Winner"]');
-    check(await marks.count() === 0, 'no marks before a pill is chosen');
-    await click(controls.getByRole('group', {name: 'Partner', exact: true}), 'W ' + expected.partner);
-    check(await marks.count() === expected.partner, 'the Partner pill must mark only their winners');
-    await click(controls.getByRole('group', {name: 'Opponent S1', exact: true}), 'W ' + expected.s1);
-    check(await marks.count() === expected.partner + expected.s1, 'pills for two players must combine');
+    await click(controls, 'W ' + expected.allUs);
+    check(await marks.count() === expected.allUs, 'Us W must mark every one of our winners');
+    await click(players('Outcomes'), 'Partner');
+    check(await marks.count() === expected.partner, 'the Partner pill must narrow marks to their winners');
+    await click(players('Outcomes'), 'S1');
+    check(await marks.count() === expected.partner, 'our W pill must not mark opponents');
+    check((await controls.locator('button', {hasText: /^W /}).allTextContents()).join() === `W ${expected.partner},W ${expected.s1}`, 'figures must follow the player pills');
     if (process.env.QA_SCREENSHOT) await c.root.locator('.phone-frame').screenshot({path: process.env.QA_SCREENSHOT.replace('.png', '-graph.png')});
-    pass('doubles reports show Us / Opponent and player outcome pills');
+    pass('doubles reports show Us / Opponent and per-section player filters');
   } finally { await close(c); }
 }
 

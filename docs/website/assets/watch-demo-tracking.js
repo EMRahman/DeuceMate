@@ -112,6 +112,40 @@
     return null;
   }
 
+  /* DoublesPointServers.byPointID: which player served each point, from the
+     saved rotation. A set that doesn't start at 0-0 is left unknown. */
+  function doublesPointServers(record) {
+    var out = {};
+    if (record.matchType !== "doubles") return out;
+    var cfg = window.DeuceMateScoring.freshState(record.format || "standard", "me").cfg;
+    var order = (record.resume && record.resume.state && record.resume.state.doublesServiceOrder) || [];
+    function tiebreakOnly(index) {
+      return !cfg.playRegularSets || (cfg.finalSetStyle === "superTiebreak" && index === cfg.setsToWin * 2 - 2);
+    }
+    var games = {};
+    (record.stats || []).forEach(function (p) {
+      var score = p.gameScoreAtStart, set = Number(p.setIndex || 0);
+      var newGame = score && !score.isTiebreak && score.server === 0 && score.returner === 0;
+      if (games[set] === undefined) games[set] = newGame ? 0 : null;
+      else if (newGame && games[set] !== null) games[set]++;
+      var serversOwn = p.outcome === "doubleFault" || (p.outcome === "winner" && p.endingShot === "serve" && p.winner === p.server);
+      if (serversOwn && attributionChoices(p, p.outcome).includes(p.doublesOutcomePlayer)) { out[p.id] = p.doublesOutcomePlayer; return; }
+      if (order.length !== 4 || !score) return;
+      var thisSet = tiebreakOnly(set) ? 0 : score.isTiebreak ? cfg.regularSetTiebreakAtGames * 2 : games[set];
+      if (thisSet === null) return;
+      var turn = (record.sets || []).slice(0, set).reduce(function (total, x, index) {
+        return total + (tiebreakOnly(index) ? 1 : x.gamesMe + x.gamesOpponent);
+      }, thisSet);
+      if (score.isTiebreak) {
+        var played = score.server + score.returner;
+        turn += cfg.fixedDeuceSide ? played : Math.floor((played + 1) / 2);
+      }
+      var player = order[turn % 4], team = player.indexOf("opponent") === 0 ? "opponent" : "me";
+      if (team === p.server) out[p.id] = player;
+    });
+    return out;
+  }
+
   function doublesOutcomeBreakdown(points) {
     var counts = {}, unassigned = 0;
     points.forEach(function (point) {
@@ -303,7 +337,7 @@
       sideLabel: sideLabel,
       possessiveSideLabel: possessiveSideLabel,
       statsSideLabel: statsSideLabel,
-      doublesOutcomeBreakdown: doublesOutcomeBreakdown,
+      doublesOutcomeBreakdown: doublesOutcomeBreakdown, doublesPointServers: doublesPointServers,
       USER_SELECTABLE_OUTCOMES: USER_SELECTABLE_OUTCOMES,
       ENDING_SHOT_LABELS: ENDING_SHOT_LABELS,
       ENDING_SHOT_ORDER: ENDING_SHOT_ORDER,
