@@ -341,7 +341,8 @@ async function main() {
     const watchHasManual = await page.evaluate(id => window.DeuceMateShell.history.some(record => record.id === id), manualRecord.id);
     check(watchHasManual, "manual entry should sync to Watch so it can be resumed");
 
-    const manualRow = root.locator(".phone-match-wrap").filter({ hasText: "In Progress" }).first();
+    // Unfinished rows carry only a pause glyph labelled "In progress".
+    const manualRow = root.locator('.phone-match-wrap:has([aria-label="In progress"])').first();
     await manualRow.getByRole("button", { name: /Match actions/ }).click();
     await clickButton(page, "Remove from Watch");
     check((await phoneState(page)).records.some(record => record.id === manualRecord.id),

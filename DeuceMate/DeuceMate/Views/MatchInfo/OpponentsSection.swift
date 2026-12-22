@@ -1,7 +1,8 @@
 import SwiftUI
 import DeuceMateCore
 
-/// Compact archive entry point for the opponent directory.
+/// Compact archive entry point for the opponent directory, rendered inside the
+/// combined top section on `PastMatchesView`.
 struct OpponentsSection: View {
     let records: [MatchRecord]
     let forgotten: ForgottenPlayerLedger
@@ -11,25 +12,17 @@ struct OpponentsSection: View {
     }
 
     var body: some View {
-        Section {
-            NavigationLink {
-                OpponentsView()
-            } label: {
-                HStack {
-                    Label("Head-to-head records", systemImage: "person.2")
-                    Spacer()
-                    Text(opponents.count.formatted())
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-            }
-            .accessibilityIdentifier("opponents-section-link")
-        } header: {
-            Text("Opponents")
-        } footer: {
-            if opponents.isEmpty {
-                Text("Add opponent names in Match Info to see head-to-head records here.")
+        NavigationLink {
+            OpponentsView()
+        } label: {
+            HStack {
+                Label("Opponents", systemImage: "person.2")
+                Spacer()
+                Text(opponents.count.formatted())
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
             }
         }
+        .accessibilityIdentifier("opponents-section-link")
     }
 }
