@@ -75,6 +75,43 @@ async function testDoublesReceiverAskedOnce(browser) {
   } finally { await close(c); }
 }
 
+// Doubles reports: Us / Opponent labels, and player tabs in the graph filters
+// and in Outcomes by Player.
+async function testDoublesOutcomeTabs(browser) {
+  const c = await fresh(browser);
+  try {
+    const expected = await c.page.evaluate(() => {
+      const phone = window.DeuceMatePhone, T = window.DeuceMateTracking;
+      const record = phone.records().find(r => r.matchType === 'doubles' && r.stats.some(p => p.outcome === 'winner' && p.winner === 'me'));
+      record.stats.forEach((p, i) => {
+        const players = T.attributionChoices(p, p.outcome);
+        if (players.length) p.doublesOutcomePlayer = players[i % 2];
+      });
+      phone.updateRecord(record.id, saved => { saved.stats = record.stats; });
+      const count = player => T.doublesOutcomeBreakdown(record.stats).counts[player]?.winner || 0;
+      return {id: record.id, partner: count('partner'), s1: count('opponentS1')};
+    });
+    await c.root.locator(`[data-match-id="${expected.id}"] .phone-match-row`).click();
+    check((await c.root.locator('.pr-legend-opp').first().textContent()) === 'Opponent', 'the graph legend must say Opponent');
+    const byPlayer = c.root.getByRole('group', {name: 'Player', exact: true});
+    check((await byPlayer.getByRole('button').allTextContents()).join() === 'Me,Partner,S1,S2', 'Outcomes by Player needs four tabs');
+    await click(byPlayer, 'S1');
+    check((await c.root.locator('.pr-doubles-outcomes').innerText()).replace(/\s+/g, ' ').includes('Winners ' + expected.s1), 'the S1 tab must show S1 winners');
+    if (process.env.QA_SCREENSHOT) {
+      await byPlayer.scrollIntoViewIfNeeded();
+      await c.root.locator('.phone-frame').screenshot({path: process.env.QA_SCREENSHOT.replace('.png', '-report.png')});
+    }
+    await c.root.getByRole('button', {name: 'Expand graph', exact: true}).click();
+    const controls = c.root.locator('.pr-graph-controls');
+    check((await controls.locator('.pr-pill-side').allTextContents()).slice(0, 2).join() === 'Us,Opponent', 'the graph filters must say Us and Opponent');
+    await click(controls.getByRole('group', {name: 'Outcome player', exact: true}), 'Partner');
+    check((await controls.locator('.pr-pill-side').first().textContent()) === 'Partner', 'a player tab must show that player');
+    await click(controls, 'W ' + expected.partner);
+    if (process.env.QA_SCREENSHOT) await c.root.locator('.phone-frame').screenshot({path: process.env.QA_SCREENSHOT.replace('.png', '-graph.png')});
+    pass('doubles reports show Us / Opponent and player outcome tabs');
+  } finally { await close(c); }
+}
+
 // Mirrors LiveWatchPromptPanel: a Watch screen that pauses play (changeover,
 // doubles "Who serves next?") is shown and answerable on the iPhone, and an
 // answer from either device clears both screens.
@@ -916,6 +953,7 @@ async function main() {
     await testImportedMatchClearsDeletionTombstone(browser);
     await testWatchPromptsAnsweredFromPhone(browser);
     await testDoublesReceiverAskedOnce(browser);
+    await testDoublesOutcomeTabs(browser);
     pass("all state scenarios passed");
   } finally { await browser.close(); }
 }

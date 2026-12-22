@@ -181,6 +181,12 @@ public extension MatchType {
         }
     }
 
+    /// Side label for match stats and graphs, which have room for the full word
+    /// in doubles.
+    func statsSideLabel(_ side: Player) -> String {
+        self == .doubles && side == .opponent ? "Opponent" : sideLabel(side)
+    }
+
     /// Possessive form, for labels such as "My W" and "Our W".
     func possessiveSideLabel(_ side: Player) -> String {
         switch self {

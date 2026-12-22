@@ -1199,9 +1199,14 @@ struct MatchDetailView: View {
             if breakdown.hasAssignedOutcomes {
                 Picker("Player", selection: $doublesStatsPlayer) {
                     ForEach(DoublesServer.allCases, id: \.self) { player in
-                        Text(player.playerLabel).tag(player)
+                        Text(player.displayName)
+                            .accessibilityLabel(player.playerLabel)
+                            .tag(player)
                     }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityIdentifier("doubles-outcome-player")
                 ForEach(DoublesOutcomeBreakdown.outcomes) { outcome in
                     statRow(DoublesOutcomeBreakdown.label(for: outcome),
                             breakdown.count(outcome, for: doublesStatsPlayer).formatted())
@@ -1225,7 +1230,7 @@ struct MatchDetailView: View {
         let team = point.outcome.attributedTeam(server: point.server, winner: point.winner)
         let player = doubles ? point.doublesOutcomePlayer.flatMap { $0.team == team ? $0.playerLabel : nil } : nil
         let label = point.outcome == .uncategorized ? "Point" : point.outcome.displayLabel
-        return "\(label) — \(player ?? record.matchType.sideLabel(team ?? point.winner))"
+        return "\(label) — \(player ?? record.matchType.statsSideLabel(team ?? point.winner))"
     }
 
     @ViewBuilder
@@ -1268,8 +1273,8 @@ struct MatchDetailView: View {
         }
     }
 
-    private var focalStatsLabel: String { record.matchType.sideLabel(.me) }
-    private var opponentStatsLabel: String { record.matchType.sideLabel(.opponent) }
+    private var focalStatsLabel: String { record.matchType.statsSideLabel(.me) }
+    private var opponentStatsLabel: String { record.matchType.statsSideLabel(.opponent) }
 
     // MARK: - Visual header bar
 

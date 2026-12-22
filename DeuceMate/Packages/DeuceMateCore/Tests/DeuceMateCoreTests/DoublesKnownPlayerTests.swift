@@ -75,6 +75,8 @@ final class DoublesKnownPlayerTests: XCTestCase {
     func test_sideLabels() {
         XCTAssertEqual([Player.me, .opponent].map(MatchType.singles.sideLabel), ["Me", "Opp"])
         XCTAssertEqual([Player.me, .opponent].map(MatchType.doubles.sideLabel), ["Us", "Opp"])
+        XCTAssertEqual([Player.me, .opponent].map(MatchType.singles.statsSideLabel), ["Me", "Opp"])
+        XCTAssertEqual([Player.me, .opponent].map(MatchType.doubles.statsSideLabel), ["Us", "Opponent"])
         XCTAssertEqual([Player.me, .opponent].map(MatchType.singles.possessiveSideLabel), ["My", "Opp"])
         XCTAssertEqual([Player.me, .opponent].map(MatchType.doubles.possessiveSideLabel), ["Our", "Opp"])
     }

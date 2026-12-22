@@ -64,6 +64,7 @@
   }
 
   var DOUBLES_PLAYERS = { me: "Me", partner: "Partner", opponentS1: "Opponent S1", opponentS2: "Opponent S2" };
+  var DOUBLES_TABS = [["me", "Me"], ["partner", "Partner"], ["opponentS1", "S1"], ["opponentS2", "S2"]];
   var DOUBLES_OUTCOMES = { doubleFault: "Double faults", winner: "Winners", forcedError: "Forced errors", unforcedError: "Unforced errors" };
 
   function attributionChoices(point, outcome) {
@@ -77,6 +78,9 @@
   function sideLabel(matchType, side) {
     if (matchType === "doubles") return side === "me" ? "Us" : "Opp";
     return side === "me" ? "Me" : "Opp";
+  }
+  function statsSideLabel(matchType, side) {
+    return matchType === "doubles" && side !== "me" ? "Opponent" : sideLabel(matchType, side);
   }
   function possessiveSideLabel(matchType, side) {
     if (matchType === "doubles") return side === "me" ? "Our" : "Opp";
@@ -293,10 +297,12 @@
       OUTCOME_LABELS: OUTCOME_LABELS,
       DOUBLES_PLAYERS: DOUBLES_PLAYERS,
       DOUBLES_OUTCOMES: DOUBLES_OUTCOMES,
+      DOUBLES_TABS: DOUBLES_TABS,
       attributionChoices: attributionChoices,
       knownOutcomePlayer: knownOutcomePlayer,
       sideLabel: sideLabel,
       possessiveSideLabel: possessiveSideLabel,
+      statsSideLabel: statsSideLabel,
       doublesOutcomeBreakdown: doublesOutcomeBreakdown,
       USER_SELECTABLE_OUTCOMES: USER_SELECTABLE_OUTCOMES,
       ENDING_SHOT_LABELS: ENDING_SHOT_LABELS,

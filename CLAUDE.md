@@ -682,7 +682,7 @@ compiler does not connect** (see §5). To add one, keep them consistent:
   an earlier answer in the same set shows who receives on which court side; it is
   derived from saved points, never stored, and mirrored in `watch-demo-tracking.js`.
   Name the two sides on screen with `MatchType.sideLabel` (Me/Opp, or Us/Opp in
-  doubles), not literals. Exports still say Me/Opp.
+  doubles; `statsSideLabel` spells out Opponent in iPhone stats and graphs), not literals. Exports still say Me/Opp.
   The chosen seat is from the winning team for winners and from the losing
   team for errors. Team-only legacy points and skipped attribution stay unassigned.
   **Watch prompts reach the phone as `LiveMatchState.prompt`** (`LiveWatchPrompt`:

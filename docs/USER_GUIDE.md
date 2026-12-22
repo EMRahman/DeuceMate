@@ -348,6 +348,11 @@ outcome data was collected. This applies to singles and doubles. Points recorded
 with tracking off still contribute to the score graph, but never to serve pills
 or serve markers; the current tracking setting does not change older match data.
 
+In doubles, the sides are **Us** and **Opponent**. When players were recorded,
+tabs above the outcome filters switch between **All** and one player (**Me**,
+**Partner**, **S1**, **S2**). The **Outcomes by Player** stats use the same
+player tabs.
+
 An interactive timeline view on iPhone plots cumulative points for both players across the whole match, with the following overlays and controls:
 
 - **Per-player outcome scatter** — independently toggle Winner / Unforced / Forced / Double Fault dots for you and your opponent

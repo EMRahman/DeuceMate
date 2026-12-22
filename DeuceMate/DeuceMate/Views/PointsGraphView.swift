@@ -68,6 +68,14 @@ private enum StepsSeriesMode: String, CaseIterable, Identifiable {
 private enum OutcomeCategory: String, CaseIterable, Identifiable {
     case doubleFault, winner, unforcedError, forcedError
     var id: String { rawValue }
+    var outcome: PointOutcome {
+        switch self {
+        case .doubleFault:    return .doubleFault
+        case .winner:         return .winner
+        case .unforcedError:  return .unforcedError
+        case .forcedError:    return .forcedError
+        }
+    }
     var label: String {
         switch self {
         case .doubleFault:    return "DF"
@@ -155,6 +163,7 @@ private struct ScatterEntry: Identifiable {
 private struct PointsGraphScatterSelection: Equatable {
     let myOutcomes: Set<OutcomeCategory>
     let opponentOutcomes: Set<OutcomeCategory>
+    let outcomePlayer: DoublesServer?
     let myServing: Set<ServingPointCategory>
     let opponentServing: Set<ServingPointCategory>
     let wonEndingShots: Set<EndingShot>
@@ -222,6 +231,8 @@ private struct PointsGraphData {
     let myOutcomeCounts: [OutcomeCategory: Int]
     /// Total outcome counts attributed to the opponent across the whole match.
     let oppOutcomeCounts: [OutcomeCategory: Int]
+    /// Per-player outcomes. Nil in singles and when no player was recorded.
+    let doublesOutcomes: DoublesOutcomeBreakdown?
     /// Server-attributed first/second/DF/Ace/Serve-FE counts for each player.
     /// Only categorised points contribute: score-only points do not establish
     /// first/second-serve tracking. Controls hide with the outcome pills.
@@ -254,11 +265,16 @@ private struct PointsGraphData {
     init(record: MatchRecord,
          selectedMyOutcomes: Set<OutcomeCategory>,
          selectedOpponentOutcomes: Set<OutcomeCategory>,
+         outcomePlayer: DoublesServer?,
          selectedMyServing: Set<ServingPointCategory>,
          selectedOpponentServing: Set<ServingPointCategory>,
          selectedWonEndingShots: Set<EndingShot>,
          selectedLostEndingShots: Set<EndingShot>) {
         let stats = record.stats
+        let breakdown = record.matchType == .doubles ? DoublesOutcomeBreakdown(stats: stats) : nil
+        self.doublesOutcomes = breakdown?.hasAssignedOutcomes == true ? breakdown : nil
+        // A tab chosen before the match became singles must not hide marks.
+        let outcomePlayer = self.doublesOutcomes == nil ? nil : outcomePlayer
         let sessions = ResumeMarkers.sessionIndices(events: record.resumeEvents, points: stats)
         self.sessions = sessions
         let grouped = Dictionary(grouping: ResumeMarkers.derive(record).filter {
@@ -376,26 +392,28 @@ private struct PointsGraphData {
             if scatterEnabled {
                 // Me outcomes — plotted on the Me line
                 for category in selectedMyOutcomes
-                where Self.matchesOutcome(category, stat: stat, focal: .me) {
+                where Self.matchesOutcome(category, stat: stat, focal: .me)
+                    && (outcomePlayer == nil || stat.doublesOutcomePlayer == outcomePlayer) {
                     scatter.append(ScatterEntry(
                         id: "\(x)-me-\(category.rawValue)",
                         pointIndex: x,
                         y: m,
                         color: category.color,
                         symbol: category.symbol,
-                        label: "\(record.matchType.possessiveSideLabel(.me)) \(category.label)"
+                        label: "\(outcomePlayer?.displayName ?? record.matchType.possessiveSideLabel(.me)) \(category.label)"
                     ))
                 }
                 // Opponent outcomes — plotted on the Opponent line
                 for category in selectedOpponentOutcomes
-                where Self.matchesOutcome(category, stat: stat, focal: .opponent) {
+                where Self.matchesOutcome(category, stat: stat, focal: .opponent)
+                    && (outcomePlayer == nil || stat.doublesOutcomePlayer == outcomePlayer) {
                     scatter.append(ScatterEntry(
                         id: "\(x)-opp-\(category.rawValue)",
                         pointIndex: x,
                         y: o,
                         color: category.color,
                         symbol: category.symbol,
-                        label: "\(record.matchType.possessiveSideLabel(.opponent)) \(category.label)"
+                        label: "\(outcomePlayer?.displayName ?? record.matchType.possessiveSideLabel(.opponent)) \(category.label)"
                     ))
                 }
                 // Serving categories — plotted on the selected server's line.
@@ -876,7 +894,7 @@ private struct PointsGraphLegend: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            legendItem(color: meColor,  label: matchType.sideLabel(.me), style: .line)
+            legendItem(color: meColor,  label: matchType.statsSideLabel(.me), style: .line)
             legendItem(color: oppColor, label: "Opponent", style: .line)
             if showHeartRate && hasHeartRateData {
                 legendItem(color: .red.opacity(0.75),  label: "Heart Rate", style: .line)
@@ -915,6 +933,9 @@ private struct PointsGraphScatterControls: View {
     let matchType: MatchType
     @Binding var selectedMyOutcomes: Set<OutcomeCategory>
     @Binding var selectedOpponentOutcomes: Set<OutcomeCategory>
+    /// Doubles only: nil shows both teams, otherwise one player's outcomes.
+    @Binding var outcomePlayer: DoublesServer?
+    let doublesOutcomes: DoublesOutcomeBreakdown?
     @Binding var selectedMyServing: Set<ServingPointCategory>
     @Binding var selectedOpponentServing: Set<ServingPointCategory>
     @Binding var selectedWonEndingShots: Set<EndingShot>
@@ -1003,6 +1024,20 @@ private struct PointsGraphScatterControls: View {
         .padding(.horizontal, 4)
     }
 
+    private var playerTabs: some View {
+        Picker("Player", selection: $outcomePlayer) {
+            Text("All").tag(DoublesServer?.none)
+            ForEach(DoublesServer.allCases, id: \.self) { player in
+                Text(player.displayName)
+                    .accessibilityLabel(player.playerLabel)
+                    .tag(DoublesServer?.some(player))
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .accessibilityIdentifier("graph-outcome-player")
+    }
+
     private var quickSelectRow: some View {
         HStack(spacing: 6) {
             quickSelectChip(label: "Points Won \(pointsWonCount)", color: .green, isOn: isPointsWonActive, id: "points-won-chip") {
@@ -1036,30 +1071,43 @@ private struct PointsGraphScatterControls: View {
         VStack(spacing: 12) {
             if hasOutcomeData {
                 section(title: "Outcomes") {
-                    quickSelectRow
-                    chipRow(
-                        title: matchType.sideLabel(.me),
-                        items: OutcomeCategory.allCases,
-                        isSelected: { selectedMyOutcomes.contains($0) },
-                        toggle: { selectedMyOutcomes.formSymmetricDifference([$0]) },
-                        label: { "\($0.label) \(myOutcomeCounts[$0] ?? 0)" },
-                        color: { $0.color }
-                    )
-                    chipRow(
-                        title: matchType.sideLabel(.opponent),
-                        items: OutcomeCategory.allCases,
-                        isSelected: { selectedOpponentOutcomes.contains($0) },
-                        toggle: { selectedOpponentOutcomes.formSymmetricDifference([$0]) },
-                        label: { "\($0.label) \(oppOutcomeCounts[$0] ?? 0)" },
-                        color: { $0.color }
-                    )
+                    if doublesOutcomes != nil { playerTabs }
+                    if let player = outcomePlayer, let doublesOutcomes {
+                        let selection = player.team == .me ? $selectedMyOutcomes : $selectedOpponentOutcomes
+                        chipRow(
+                            title: player.displayName,
+                            items: OutcomeCategory.allCases,
+                            isSelected: { selection.wrappedValue.contains($0) },
+                            toggle: { selection.wrappedValue.formSymmetricDifference([$0]) },
+                            label: { "\($0.label) \(doublesOutcomes.count($0.outcome, for: player))" },
+                            color: { $0.color }
+                        )
+                    } else {
+                        quickSelectRow
+                        chipRow(
+                            title: matchType.statsSideLabel(.me),
+                            items: OutcomeCategory.allCases,
+                            isSelected: { selectedMyOutcomes.contains($0) },
+                            toggle: { selectedMyOutcomes.formSymmetricDifference([$0]) },
+                            label: { "\($0.label) \(myOutcomeCounts[$0] ?? 0)" },
+                            color: { $0.color }
+                        )
+                        chipRow(
+                            title: matchType.statsSideLabel(.opponent),
+                            items: OutcomeCategory.allCases,
+                            isSelected: { selectedOpponentOutcomes.contains($0) },
+                            toggle: { selectedOpponentOutcomes.formSymmetricDifference([$0]) },
+                            label: { "\($0.label) \(oppOutcomeCounts[$0] ?? 0)" },
+                            color: { $0.color }
+                        )
+                    }
                 }
             }
 
             if hasOutcomeData {
                 section(title: "Serving") {
                     chipRow(
-                        title: matchType.sideLabel(.me),
+                        title: matchType.statsSideLabel(.me),
                         items: ServingPointCategory.allCases,
                         isSelected: { selectedMyServing.contains($0) },
                         toggle: { selectedMyServing.formSymmetricDifference([$0]) },
@@ -1067,7 +1115,7 @@ private struct PointsGraphScatterControls: View {
                         color: { $0.color }
                     )
                     chipRow(
-                        title: matchType.sideLabel(.opponent),
+                        title: matchType.statsSideLabel(.opponent),
                         items: ServingPointCategory.allCases,
                         isSelected: { selectedOpponentServing.contains($0) },
                         toggle: { selectedOpponentServing.formSymmetricDifference([$0]) },
@@ -1131,7 +1179,7 @@ private struct PointsGraphScatterControls: View {
             Text(title)
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(.secondary)
-                .frame(minWidth: 32, alignment: .leading)
+                .frame(minWidth: matchType == .doubles ? 54 : 32, alignment: .leading)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(items, id: \.self) { item in
@@ -1216,8 +1264,8 @@ private struct PointsGraphSelectionSummary: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
 
-                scoreBadge(label: matchType.sideLabel(.me), count: me,  color: meColor)
-                scoreBadge(label: matchType.sideLabel(.opponent), count: opp, color: oppColor)
+                scoreBadge(label: matchType.statsSideLabel(.me), count: me,  color: meColor)
+                scoreBadge(label: matchType.statsSideLabel(.opponent), count: opp, color: oppColor)
 
                 if !scatter.isEmpty {
                     Divider().frame(height: 12)
@@ -1439,6 +1487,7 @@ struct PointsGraphView: View {
     // expanded view binds to and mutates them.
     @State private var selectedMyOutcomes: Set<OutcomeCategory> = []
     @State private var selectedOpponentOutcomes: Set<OutcomeCategory> = []
+    @State private var outcomePlayer: DoublesServer?
     @State private var selectedMyServing: Set<ServingPointCategory> = []
     @State private var selectedOpponentServing: Set<ServingPointCategory> = []
     @State private var selectedWonEndingShots: Set<EndingShot> = []
@@ -1461,6 +1510,7 @@ struct PointsGraphView: View {
             record: record,
             selectedMyOutcomes: [],
             selectedOpponentOutcomes: [],
+            outcomePlayer: nil,
             selectedMyServing: [],
             selectedOpponentServing: [],
             selectedWonEndingShots: [],
@@ -1539,6 +1589,7 @@ struct PointsGraphView: View {
                 record: record,
                 selectedMyOutcomes: $selectedMyOutcomes,
                 selectedOpponentOutcomes: $selectedOpponentOutcomes,
+                outcomePlayer: $outcomePlayer,
                 selectedMyServing: $selectedMyServing,
                 selectedOpponentServing: $selectedOpponentServing,
                 selectedWonEndingShots: $selectedWonEndingShots,
@@ -1627,6 +1678,7 @@ struct ExpandedPointsGraphView: View {
     // selections survive closing and reopening the full-screen cover.
     @Binding private var selectedMyOutcomes: Set<OutcomeCategory>
     @Binding private var selectedOpponentOutcomes: Set<OutcomeCategory>
+    @Binding private var outcomePlayer: DoublesServer?
     @Binding private var selectedMyServing: Set<ServingPointCategory>
     @Binding private var selectedOpponentServing: Set<ServingPointCategory>
     @Binding private var selectedWonEndingShots: Set<EndingShot>
@@ -1651,6 +1703,7 @@ struct ExpandedPointsGraphView: View {
     fileprivate init(record: MatchRecord,
                      selectedMyOutcomes: Binding<Set<OutcomeCategory>>,
                      selectedOpponentOutcomes: Binding<Set<OutcomeCategory>>,
+                     outcomePlayer: Binding<DoublesServer?>,
                      selectedMyServing: Binding<Set<ServingPointCategory>>,
                      selectedOpponentServing: Binding<Set<ServingPointCategory>>,
                      selectedWonEndingShots: Binding<Set<EndingShot>>,
@@ -1664,6 +1717,7 @@ struct ExpandedPointsGraphView: View {
         _fetcher                  = ObservedObject(wrappedValue: fetcher)
         _selectedMyOutcomes       = selectedMyOutcomes
         _selectedOpponentOutcomes = selectedOpponentOutcomes
+        _outcomePlayer            = outcomePlayer
         _selectedMyServing        = selectedMyServing
         _selectedOpponentServing  = selectedOpponentServing
         _selectedWonEndingShots   = selectedWonEndingShots
@@ -1678,6 +1732,7 @@ struct ExpandedPointsGraphView: View {
             record: record,
             selectedMyOutcomes: selectedMyOutcomes.wrappedValue,
             selectedOpponentOutcomes: selectedOpponentOutcomes.wrappedValue,
+            outcomePlayer: outcomePlayer.wrappedValue,
             selectedMyServing: selectedMyServing.wrappedValue,
             selectedOpponentServing: selectedOpponentServing.wrappedValue,
             selectedWonEndingShots: selectedWonEndingShots.wrappedValue,
@@ -1690,6 +1745,7 @@ struct ExpandedPointsGraphView: View {
             record: record,
             selectedMyOutcomes: selectedMyOutcomes,
             selectedOpponentOutcomes: selectedOpponentOutcomes,
+            outcomePlayer: outcomePlayer,
             selectedMyServing: selectedMyServing,
             selectedOpponentServing: selectedOpponentServing,
             selectedWonEndingShots: selectedWonEndingShots,
@@ -1704,6 +1760,7 @@ struct ExpandedPointsGraphView: View {
         PointsGraphScatterSelection(
             myOutcomes: selectedMyOutcomes,
             opponentOutcomes: selectedOpponentOutcomes,
+            outcomePlayer: outcomePlayer,
             myServing: selectedMyServing,
             opponentServing: selectedOpponentServing,
             wonEndingShots: selectedWonEndingShots,
@@ -1806,6 +1863,8 @@ struct ExpandedPointsGraphView: View {
                     matchType: record.matchType,
                     selectedMyOutcomes: $selectedMyOutcomes,
                     selectedOpponentOutcomes: $selectedOpponentOutcomes,
+                    outcomePlayer: $outcomePlayer,
+                    doublesOutcomes: data.doublesOutcomes,
                     selectedMyServing: $selectedMyServing,
                     selectedOpponentServing: $selectedOpponentServing,
                     selectedWonEndingShots: $selectedWonEndingShots,

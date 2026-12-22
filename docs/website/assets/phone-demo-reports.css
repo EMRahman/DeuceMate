@@ -617,3 +617,5 @@
 .phone-device-dialog .gp-match-copy span { color:var(--sheet-secondary); font-size:13px; }
 .phone-device-dialog .gp-preview { width:100%; box-sizing:border-box; min-height:420px; padding:12px; border:0; border-radius:12px; background:var(--sheet-card); color:var(--sheet-text); font:12px/1.4 ui-monospace,monospace; resize:none; }
 .phone-row-caption .phone-row-format { font-size:inherit; }
+.pr-doubles .pr-pill-side,.phone-graph-dialog .pr-doubles .pr-pill-side { flex:0 0 62px; }
+.pr-doubles-outcomes .phone-segment { margin:10px 0 4px; }
