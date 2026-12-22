@@ -24,17 +24,18 @@ statistics. The submission is the iOS app (`ehsan.DeuceMate`); the watchOS app
 ## Promotional Text (170 characters max)
 
 ```
-The tennis scorer for Apple Watch: swipe to score, tag how points end, then review stats, trends and head-to-heads on iPhone. Free forever. No ads, no tracking.
+The tennis scorer for Apple Watch: swipe to score, tag how points end, then get stats, trends, AI coaching and match prep on iPhone. Free forever. No ads, no tracking.
 ```
 
-**Character count:** 160 characters. Entered on the 1.5.1 version page in
+**Character count:** 167 characters. Entered on the 1.5.1 version page in
 App Store Connect on 22 December 2026, so it goes live with 1.5.1; the live
 1.5.0 page keeps its text until then.
 
 **From 1.5.1 the promotional text describes the app, not the release.** It sits
 at the top of the description, where a shopper who has never heard of DeuceMate
 reads it first, so it says what the app is (an Apple Watch tennis scorer) and
-what it gives you on iPhone. Release news belongs in What's New. Change this
+what it gives you on iPhone, including the AI coaching prompt and Prepare Game
+Plan ("match prep"). Head-to-heads were dropped to fit those in under 170. Release news belongs in What's New. Change this
 text for a version only when a feature is big enough to lead the store page,
 and set it back afterwards. The owner chose this wording on 22 December 2026.
 
