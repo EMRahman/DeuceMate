@@ -28,8 +28,8 @@ The tennis scorer for Apple Watch: swipe to score, tag how points end, then get 
 ```
 
 **Character count:** 167 characters. Entered on the 1.5.1 version page in
-App Store Connect on 22 December 2026, so it goes live with 1.5.1; the live
-1.5.0 page keeps its text until then.
+App Store Connect on 22 December 2026. Live since 1.5.1 was released, the same
+day.
 
 **From 1.5.1 the promotional text describes the app, not the release.** It sits
 at the top of the description, where a shopper who has never heard of DeuceMate
@@ -39,7 +39,7 @@ Plan ("match prep"). Head-to-heads were dropped to fit those in under 170. Relea
 text for a version only when a feature is big enough to lead the store page,
 and set it back afterwards. The owner chose this wording on 22 December 2026.
 
-The current live text (since 1.5.0): "Find any match in seconds, see who hit the winners in doubles, and keep your archive safer. Apple Watch scoring and AI coaching. Free forever. No ads, no tracking."
+Before that (since 1.5.0): "Find any match in seconds, see who hit the winners in doubles, and keep your archive safer. Apple Watch scoring and AI coaching. Free forever. No ads, no tracking."
 Before that (since 1.4.0): "Plan for your next opponent with Game Plan, play FAST4, and track who you play, with Apple Watch scoring and AI coaching. Free forever. No ads, no tracking."
 Before that (since 1.3.0, 4 November 2026): "Now track who you play: head-to-head records, match comparisons and private notes, alongside Apple Watch scoring and AI coaching. Free forever. No ads, no tracking."
 Before that (since the 1.1.0 submission, 19 August 2026): "Score on Apple Watch, tag how every point ended, then hand the match to your favourite AI for real coaching. Free forever. No ads, no tracking."
@@ -210,7 +210,7 @@ the playing-style notes and Game Plan bullets under KNOW WHO YOU PLAYED.
 
 ### Version 1.5.1 - A more compact Matches screen
 
-**Submitted** on 22 December 2026 with 1.5.1 (20). Prepared the same day, with the
+**Released** on 22 December 2026 with 1.5.1 (20). Prepared the same day, with the
 same test devices as 1.5.0: iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS
 (watchOS 26.6.1). Entered on the 1.5.1 version page in App Store Connect.
 
@@ -723,7 +723,7 @@ App Review Information persists across versions in App Store Connect, so the
 previous submission's text is probably still sitting in the field — check it
 rather than assuming the field is empty.
 
-### 1.5.1 (submitted)
+### 1.5.1 (released)
 
 Submitted with 1.5.1 (20) on 22 December 2026, in place of the 1.5.0 text App
 Store Connect carried over. Same review devices as 1.5.0, with the watchOS version corrected.
