@@ -35,7 +35,12 @@ public enum CourtSide: String, CaseIterable, Identifiable, Sendable {
     ///   `noAdScoring`), where the RECEIVER chooses the side and the archive
     ///   doesn't record the choice. Guessing deuce would quietly misfile it.
     public static func of(_ point: PointStat, noAdScoring: Bool) -> CourtSide? {
-        guard let score = point.gameScoreAtStart else { return nil }
+        of(point.gameScoreAtStart, noAdScoring: noAdScoring)
+    }
+
+    /// Same rule for a point that has not been categorised yet.
+    public static func of(_ score: GameScoreSnapshot?, noAdScoring: Bool) -> CourtSide? {
+        guard let score else { return nil }
         if noAdScoring, !score.isTiebreak, score.server >= 3, score.returner >= 3 {
             return nil
         }

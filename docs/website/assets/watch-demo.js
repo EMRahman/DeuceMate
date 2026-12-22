@@ -613,7 +613,7 @@
     d.className = "stats-divider";
     return d;
   }
-  var statsFocalLabel = "Me";
+  var statsFocalLabel = "Me", statsOpponentLabel = "Opp";
   function statsSectionEl(title) {
     var sec = document.createElement("div");
     sec.className = "stats-section";
@@ -622,7 +622,7 @@
       h.className = "stats-section-title";
       var l = document.createElement("span"); l.className = "me"; l.textContent = statsFocalLabel;
       var m = document.createElement("span"); m.className = "mid"; m.textContent = title;
-      var r = document.createElement("span"); r.className = "opp"; r.textContent = "Opp";
+      var r = document.createElement("span"); r.className = "opp"; r.textContent = statsOpponentLabel;
       h.appendChild(l); h.appendChild(m); h.appendChild(r);
       sec.appendChild(h);
     }
@@ -735,9 +735,9 @@
 
     var heads = document.createElement("div");
     heads.className = "pw-heads";
-    var meSide = document.createElement("span"); meSide.className = "pw-side"; meSide.textContent = matchType === "doubles" ? "Our" : "Me";
+    var meSide = document.createElement("span"); meSide.className = "pw-side"; meSide.textContent = statsFocalLabel;
     var title = document.createElement("span"); title.className = "pw-title"; title.textContent = "Points Won";
-    var oppSide = document.createElement("span"); oppSide.className = "pw-side"; oppSide.textContent = "Opp";
+    var oppSide = document.createElement("span"); oppSide.className = "pw-side"; oppSide.textContent = statsOpponentLabel;
     heads.appendChild(meSide); heads.appendChild(title); heads.appendChild(oppSide);
 
     var bar = document.createElement("div");
@@ -790,7 +790,8 @@
   }
 
   function buildStatsContent(container, filtered, matchType) {
-  statsFocalLabel = matchType === "doubles" ? "Our" : "Me";
+    statsFocalLabel = window.DeuceMateTracking.sideLabel(matchType, "me");
+    statsOpponentLabel = window.DeuceMateTracking.sideLabel(matchType, "opponent");
 
     var T = window.DeuceMateTracking;
     var me = T.matchStatsSummary(filtered, "me");
@@ -1677,9 +1678,14 @@
     });
   }
 
+  function knownPlayer(outcome, shot) {
+    if (state.matchType !== "doubles") return null;
+    return window.DeuceMateTracking.knownOutcomePlayer(pendingStat, outcome, shot, stats, !!state.cfg.noAdScoring);
+  }
+
   function chooseEndingShot(shot, btns, index) {
     beginCommitBeat(btns, index, function () {
-      if (state.matchType === "doubles" && !(sheetOutcome === "winner" && shot === "serve" && pendingStat.doublesServer)) {
+      if (state.matchType === "doubles" && !knownPlayer(sheetOutcome, shot)) {
         sheetShot = shot;
         sheetStep = 3;
         render();
@@ -1731,9 +1737,7 @@
   function commitSheetStat(outcome, endingShot, player) {
     var tracking = window.DeuceMateTracking;
     var point = tracking.buildPointStat(pendingStat, outcome, endingShot);
-    if (outcome === "doubleFault" || (outcome === "winner" && endingShot === "serve")) {
-      player = pendingStat.doublesServer || player;
-    }
+    player = player || knownPlayer(outcome, endingShot);
     if (tracking.attributionChoices(point, outcome).includes(player)) point.doublesOutcomePlayer = player;
     stats.push(point);
     var events = deferredEvents;
@@ -2122,6 +2126,8 @@
     // the serving team's ball also carries a small black capsule naming the
     // individual server (plan §Phase 6, mirrors DoublesServer.displayName).
     var isDoubles = state.matchType === "doubles";
+    var meName = el.meRow && el.meRow.querySelector(".w-name");
+    if (meName) meName.textContent = window.DeuceMateTracking.sideLabel(state.matchType, "me");
     setServerIcon(el.meServer, state.currentServer === "me", state.currentServer === "me" && isOnSecondServe,
       isDoubles && state.currentServer === "me" ? DOUBLES_DISPLAY_NAME[state.doublesServer] : null);
     setServerIcon(el.oppServer, state.currentServer === "opponent", state.currentServer === "opponent" && isOnSecondServe,

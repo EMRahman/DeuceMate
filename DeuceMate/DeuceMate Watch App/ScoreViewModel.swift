@@ -1355,13 +1355,21 @@ class ScoreViewModel: ObservableObject {
     private func completeOutcome(_ outcome: PointOutcome, endingShot: EndingShot?) {
         if matchType == .doubles,
            outcome != .uncategorized,
-           !(outcome == .winner && endingShot == .serve && pendingStatPoint?.doublesServer != nil) {
+           knownOutcomePlayer(for: outcome, endingShot: endingShot) == nil {
             pendingOutcome = outcome
             pendingAttribution = PendingPointAttribution(endingShot: endingShot)
             saveState()
         } else {
             commitPointStat(outcome: outcome, endingShot: endingShot)
         }
+    }
+
+    /// Skips "who?" when the serve or the set's receiving sides already answer it.
+    private func knownOutcomePlayer(for outcome: PointOutcome, endingShot: EndingShot?) -> DoublesServer? {
+        guard matchType == .doubles else { return nil }
+        return pendingStatPoint?.knownOutcomePlayer(
+            for: outcome, endingShot: endingShot, in: currentMatchStats,
+            noAdScoring: matchFormat.config.noAdScoring)
     }
 
     func commitAttribution(_ player: DoublesServer?) {
@@ -1394,9 +1402,7 @@ class ScoreViewModel: ObservableObject {
     /// second-serve flag for the next point.
     func commitPointStat(outcome: PointOutcome, endingShot: EndingShot?, attributedPlayer: DoublesServer? = nil) {
         guard let pending = pendingStatPoint else { return }
-        let automaticPlayer = outcome == .doubleFault || (outcome == .winner && endingShot == .serve)
-            ? pending.doublesServer : nil
-        let player = attributedPlayer ?? automaticPlayer
+        let player = attributedPlayer ?? knownOutcomePlayer(for: outcome, endingShot: endingShot)
         let attribution = player.flatMap { pending.attributionChoices(for: outcome).contains($0) ? $0 : nil }
         let stat = PointStat(
             setIndex: pending.setIndex,

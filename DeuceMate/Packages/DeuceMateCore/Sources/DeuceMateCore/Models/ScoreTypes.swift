@@ -171,6 +171,31 @@ extension MatchFormat {
     }
 }
 
+public extension MatchType {
+    /// Names a side of the score: a player in singles, a team in doubles.
+    /// `DoublesServer` names the individuals.
+    func sideLabel(_ side: Player) -> String {
+        switch self {
+        case .singles: return side == .me ? "Me" : "Opp"
+        case .doubles: return side == .me ? "Us" : "Opp"
+        }
+    }
+
+    /// Side label for match stats and graphs, which have room for the full word
+    /// in doubles.
+    func statsSideLabel(_ side: Player) -> String {
+        self == .doubles && side == .opponent ? "Opponent" : sideLabel(side)
+    }
+
+    /// Possessive form, for labels such as "My W" and "Our W".
+    func possessiveSideLabel(_ side: Player) -> String {
+        switch self {
+        case .singles: return side == .me ? "My" : "Opp"
+        case .doubles: return side == .me ? "Our" : "Opp"
+        }
+    }
+}
+
 /// A doubles seat used by service rotation and point attribution.
 public enum DoublesServer: String, Codable, CaseIterable, Sendable {
     case me, partner, opponentS1, opponentS2

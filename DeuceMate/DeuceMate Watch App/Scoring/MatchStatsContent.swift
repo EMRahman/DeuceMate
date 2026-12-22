@@ -10,8 +10,8 @@ struct MatchStatsContent: View {
     @Environment(\.appTheme) private var theme
     private var meColor: Color { theme.colors.me }
     private var oppColor: Color { theme.colors.opponent }
-    private var focalLabel: String { matchType == .doubles ? "Our" : "Me" }
-    private var opponentLabel: String { "Opp" }
+    private var focalLabel: String { matchType.sideLabel(.me) }
+    private var opponentLabel: String { matchType.sideLabel(.opponent) }
     var body: some View { tvStatRows }
 
     private var doublesOutcomeRows: some View {
@@ -209,7 +209,7 @@ struct MatchStatsContent: View {
                         .font(.system(size: 9))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text("Opp")
+                    Text(opponentLabel)
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(oppColor)
                 }

@@ -832,21 +832,21 @@
     displayedLiveId = rec ? rec.id : null;
     if (!rec || !connection.paired) return card(heading("Waiting for Apple Watch"), note("Start a match on the watch simulator to see the live scoreboard here."));
     var state = rec.resume.state, pending = receivedPhoneState, cur = E.lastSet(state);
-    // Mirrors LiveScoreboardView: LIVE badge + close in the chrome, ME/OPP rows, then momentum + format label.
+    // Mirrors LiveScoreboardView: LIVE badge + close in the chrome, ME/OPP rows (US/OPP in doubles), then momentum + format label.
     var theme = S.THEMES[settings.theme] || S.THEMES.default, complete = E.isMatchComplete(state);
     var closeLive = button("", function () { setOrientation(false); navigate("matches"); }, "phone-live-close");
     closeLive.append(icon("closeCircle")); closeLive.setAttribute("aria-label", "Back to Matches");
     var watchReady = watchCanConnect() && liveReady && !liveRequestPending;
     var badge = h("span", { class: "phone-live-badge" + (!complete && !watchReady ? " waiting" : "") }, h("i", {}), h("b", {}, complete ? "MATCH COMPLETE" : !watchCanConnect() ? "WAITING FOR WATCH" : !liveReady ? "SYNCING WITH WATCH" : liveRequestPending ? "SENDING TO WATCH" : "LIVE"));
     out.append(h("div", { class: "phone-live-top" }, badge, closeLive));
-    var court = h("div", { class: "phone-scoreboard", tabindex: "0", "aria-label": "Live scoreboard. Swipe up for Me, down for Opponent, left to undo." });
+    var court = h("div", { class: "phone-scoreboard", tabindex: "0", "aria-label": "Live scoreboard. Swipe up for " + (state.matchType === "doubles" ? "Us" : "Me") + ", down for Opponent, left to undo." });
     court.dataset.focusKey = "phone-live-scoreboard";
     var points = E.regularPointStrings(state.currentPointsMe, state.currentPointsOpponent), lastIndex = state.sets.length - 1;
     ["me", "opponent"].forEach(function (side, index) {
       var isMe = side === "me", server = state.currentServer === side, color = "rgb(" + (isMe ? theme.me : theme.opp) + ")";
       var r = h("div", { class: "phone-score-row phone-live-row " + (isMe ? "me" : "opp") });
       r.style.setProperty("--row-color", color); r.style.setProperty("--server-color", "rgb(" + theme.server + ")");
-      var name = h("span", { class: "phone-live-name" }, h("b", {}, isMe ? "ME" : "OPP"), h("span", { class: "phone-server" }, server ? h("i", {}) : ""));
+      var name = h("span", { class: "phone-live-name" }, h("b", {}, T.sideLabel(state.matchType, side).toUpperCase()), h("span", { class: "phone-server" }, server ? h("i", {}) : ""));
       if (server && rec.resume.secondServe) name.querySelector(".phone-server").append(h("em", {}, "2"));
       r.append(name);
       state.sets.forEach(function (set, i) {
@@ -903,7 +903,7 @@
         ? { title: pending.changeover.symbol, detail: pending.changeover.reason, tint: "prompt-changeover",
             answers: [["OK", "acknowledgeChangeover", null]] }
         : null);
-    if (settings.iPhoneInput && watchReady && !prompt) bottom.append(h("span", { class: "phone-live-hint" }, "↑ Me   ↓ Opp   ← Undo"));
+    if (settings.iPhoneInput && watchReady && !prompt) bottom.append(h("span", { class: "phone-live-hint" }, "↑ " + T.sideLabel(state.matchType, "me") + "   ↓ " + T.sideLabel(state.matchType, "opponent") + "   ← Undo"));
     out.append(court, bottom);
     if (pending.pending && settings.iPhoneInput) {
       var commandsAvailable = watchReady;

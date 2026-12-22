@@ -25,7 +25,7 @@ async function testRemoteSecondServeWhileWatchShowsStats(browser) {
       phone.setSetting('track', true); phone.setSetting('iPhoneInput', true);
       shell.liveId = 'state-qa-remote-second-serve'; shell.matchPhase = 'play';
       shell.api.start({format: 'standard', server: 'me', tracking: true});
-      shell.push({id: 'match'}); phone.navigate('live');
+      shell.push({id: 'match'}); phone.navigate('live'); phone.render();
     });
     await c.page.keyboard.press('ArrowRight');
     check(await c.page.evaluate(() => window.DeuceMateShell.api.modalKind()) === 'stats', 'Watch stats must be open for this scenario');
@@ -33,6 +33,76 @@ async function testRemoteSecondServeWhileWatchShowsStats(browser) {
     check(await c.page.evaluate(() => window.DeuceMateShell.api.snapshot(false).resume.secondServe) === true,
       'an iPhone second-serve command must apply while the Watch shows its stats screen');
     pass('iPhone second-serve command is not blocked by the Watch stats screen');
+  } finally { await close(c); }
+}
+
+// Doubles: a serve-forced error asks for the receiver once per set, then fills
+// it in from the court side. Both screens call our side Us.
+async function testDoublesReceiverAskedOnce(browser) {
+  const c = await fresh(browser);
+  try {
+    await c.page.evaluate(() => {
+      const shell = window.DeuceMateShell, phone = window.DeuceMatePhone;
+      phone.setSetting('track', true); phone.setSetting('iPhoneInput', true);
+      shell.liveId = 'state-qa-receiver'; shell.matchPhase = 'play';
+      shell.api.start({format: 'standard', matchType: 'doubles', server: 'me', doublesServer: 'me', tracking: true});
+      shell.push({id: 'match'}); phone.navigate('live');
+    });
+    check((await c.page.locator('#watch-demo .w-row .w-name').allTextContents()).join() === 'Us,Op', 'the Watch must name doubles sides Us and Op');
+    await c.root.locator('.phone-live-name b').first().waitFor({timeout: TIMEOUT});
+    check((await c.root.locator('.phone-live-name b').allTextContents()).join() === 'US,OPP', 'the iPhone must name doubles sides US and OPP');
+    const send = (command, value) => c.page.evaluate(([command, value]) => {
+      window.DeuceMateShell.api.phoneCommand(command, value, window.DeuceMateShell.liveId);
+    }, [command, value]);
+    const sheet = c.page.locator('#watch-demo .sheet');
+    const serveForcedError = async () => {
+      await send('point', 'me');
+      await send('outcome', 'forcedError');
+      await sheet.getByText('Shot that forced it?').waitFor({timeout: TIMEOUT});
+      await send('shot', 'serve');
+    };
+    await serveForcedError();
+    await sheet.getByText('Who made the error?').waitFor({timeout: TIMEOUT});
+    await send('player', 'opponentS2');
+    for (const expected of ['opponentS1', 'opponentS2']) {
+      await serveForcedError();
+      await sheet.waitFor({state: 'hidden', timeout: TIMEOUT});
+      const saved = await c.page.evaluate(() => window.DeuceMateShell.api.snapshot().stats.at(-1).doublesOutcomePlayer);
+      check(saved === expected, 'the receiver must follow the court side, got ' + saved);
+    }
+    if (process.env.QA_SCREENSHOT) await c.page.screenshot({path: process.env.QA_SCREENSHOT});
+    pass('doubles asks for the receiver once per set and shows Us/Opp');
+  } finally { await close(c); }
+}
+
+// Doubles reports: Us / Opponent labels, and outcome pills for each player.
+async function testDoublesOutcomePills(browser) {
+  const c = await fresh(browser);
+  try {
+    const expected = await c.page.evaluate(() => {
+      const phone = window.DeuceMatePhone, T = window.DeuceMateTracking;
+      const record = phone.records().find(r => r.matchType === 'doubles' && r.stats.some(p => p.outcome === 'winner' && p.winner === 'me'));
+      record.stats.forEach((p, i) => {
+        const players = T.attributionChoices(p, p.outcome);
+        if (players.length) p.doublesOutcomePlayer = players[i % 2];
+      });
+      phone.updateRecord(record.id, saved => { saved.stats = record.stats; });
+      const count = player => T.doublesOutcomeBreakdown(record.stats).counts[player]?.winner || 0;
+      return {id: record.id, partner: count('partner'), s1: count('opponentS1')};
+    });
+    await c.root.locator(`[data-match-id="${expected.id}"] .phone-match-row`).click();
+    check((await c.root.locator('.pr-legend-opp').first().textContent()) === 'Opponent', 'the graph legend must say Opponent');
+    await c.root.getByRole('button', {name: 'Expand graph', exact: true}).click();
+    const controls = c.root.locator('.pr-graph-controls');
+    check((await controls.locator('.pr-pill-side').allTextContents()).slice(0, 6).join() === 'Us,Me,Partner,Opponent,S1,S2', 'each player needs outcome pills under their team');
+    const marks = c.root.locator('.pr-expanded-stage [aria-label*="Winner"]');
+    check(await marks.count() === 0, 'no marks before a pill is chosen');
+    await click(controls.getByRole('group', {name: 'Partner', exact: true}), 'W ' + expected.partner);
+    check(await marks.count() === expected.partner, 'the Partner pill must mark only their winners');
+    await click(controls.getByRole('group', {name: 'Opponent S1', exact: true}), 'W ' + expected.s1);
+    check(await marks.count() === expected.partner + expected.s1, 'pills for two players must combine');
+    if (process.env.QA_SCREENSHOT) await c.root.locator('.phone-frame').screenshot({path: process.env.QA_SCREENSHOT.replace('.png', '-graph.png')});
+    pass('doubles reports show Us / Opponent and player outcome pills');
   } finally { await close(c); }
 }
 
@@ -876,6 +946,8 @@ async function main() {
     await testRemoteSecondServeWhileWatchShowsStats(browser);
     await testImportedMatchClearsDeletionTombstone(browser);
     await testWatchPromptsAnsweredFromPhone(browser);
+    await testDoublesReceiverAskedOnce(browser);
+    await testDoublesOutcomePills(browser);
     pass("all state scenarios passed");
   } finally { await browser.close(); }
 }

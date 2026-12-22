@@ -122,6 +122,9 @@ struct ManualMatchEntryView: View {
         }
     }
 
+    private var meLabel: String { matchType.sideLabel(.me) }
+    private var shortOpponentLabel: String { matchType.sideLabel(.opponent) }
+
     // MARK: - Sections
 
     @ViewBuilder
@@ -132,7 +135,7 @@ struct ManualMatchEntryView: View {
     ) -> some View {
         Section(title) {
             Stepper(value: gamesMe, in: 0...7) {
-                HStack { Text("Me"); Spacer(); Text("\(gamesMe.wrappedValue)").monospacedDigit() }
+                HStack { Text(meLabel); Spacer(); Text("\(gamesMe.wrappedValue)").monospacedDigit() }
             }
             Stepper(value: gamesOpp, in: 0...7) {
                 HStack { Text("Opponent"); Spacer(); Text("\(gamesOpp.wrappedValue)").monospacedDigit() }
@@ -140,10 +143,10 @@ struct ManualMatchEntryView: View {
             if gamesMe.wrappedValue == 7 && gamesOpp.wrappedValue == 6 ||
                gamesMe.wrappedValue == 6 && gamesOpp.wrappedValue == 7 {
                 Stepper(value: tbMe, in: 0...30) {
-                    HStack { Text("Tiebreak — Me"); Spacer(); Text("\(tbMe.wrappedValue)").monospacedDigit() }
+                    HStack { Text("Tiebreak — \(meLabel)"); Spacer(); Text("\(tbMe.wrappedValue)").monospacedDigit() }
                 }
                 Stepper(value: tbOpp, in: 0...30) {
-                    HStack { Text("Tiebreak — Opp"); Spacer(); Text("\(tbOpp.wrappedValue)").monospacedDigit() }
+                    HStack { Text("Tiebreak — \(shortOpponentLabel)"); Spacer(); Text("\(tbOpp.wrappedValue)").monospacedDigit() }
                 }
             }
         }
@@ -155,27 +158,27 @@ struct ManualMatchEntryView: View {
         Section(header) {
             if currentSetIsPureTiebreak {
                 Stepper(value: $currentTBMe, in: 0...30) {
-                    HStack { Text("Super TB — Me"); Spacer(); Text("\(currentTBMe)").monospacedDigit() }
+                    HStack { Text("Super TB — \(meLabel)"); Spacer(); Text("\(currentTBMe)").monospacedDigit() }
                 }
                 Stepper(value: $currentTBOpp, in: 0...30) {
-                    HStack { Text("Super TB — Opp"); Spacer(); Text("\(currentTBOpp)").monospacedDigit() }
+                    HStack { Text("Super TB — \(shortOpponentLabel)"); Spacer(); Text("\(currentTBOpp)").monospacedDigit() }
                 }
                 serverPickers
             } else {
                 Stepper(value: $currentGamesMe, in: 0...6) {
-                    HStack { Text("Games — Me"); Spacer(); Text("\(currentGamesMe)").monospacedDigit() }
+                    HStack { Text("Games — \(meLabel)"); Spacer(); Text("\(currentGamesMe)").monospacedDigit() }
                 }
                 Stepper(value: $currentGamesOpp, in: 0...6) {
-                    HStack { Text("Games — Opp"); Spacer(); Text("\(currentGamesOpp)").monospacedDigit() }
+                    HStack { Text("Games — \(shortOpponentLabel)"); Spacer(); Text("\(currentGamesOpp)").monospacedDigit() }
                 }
                 if currentGamesMe == 6 && currentGamesOpp == 6 {
                     Toggle("In set tiebreak", isOn: $currentSetIsTiebreak)
                     if currentSetIsTiebreak {
                         Stepper(value: $currentTBMe, in: 0...30) {
-                            HStack { Text("TB — Me"); Spacer(); Text("\(currentTBMe)").monospacedDigit() }
+                            HStack { Text("TB — \(meLabel)"); Spacer(); Text("\(currentTBMe)").monospacedDigit() }
                         }
                         Stepper(value: $currentTBOpp, in: 0...30) {
-                            HStack { Text("TB — Opp"); Spacer(); Text("\(currentTBOpp)").monospacedDigit() }
+                            HStack { Text("TB — \(shortOpponentLabel)"); Spacer(); Text("\(currentTBOpp)").monospacedDigit() }
                         }
                         serverPickers
                     }
@@ -188,12 +191,12 @@ struct ManualMatchEntryView: View {
     private var currentGameSection: some View {
         Section("Current Game") {
             serverPickers
-            Picker("Me points", selection: $currentPointsMe) {
+            Picker("\(meLabel) points", selection: $currentPointsMe) {
                 ForEach(0..<Self.pointLabels.count, id: \.self) { i in
                     Text(Self.pointLabels[i]).tag(i)
                 }
             }
-            Picker("Opp points", selection: $currentPointsOpponent) {
+            Picker("\(shortOpponentLabel) points", selection: $currentPointsOpponent) {
                 ForEach(0..<Self.pointLabels.count, id: \.self) { i in
                     Text(Self.pointLabels[i]).tag(i)
                 }
@@ -205,7 +208,7 @@ struct ManualMatchEntryView: View {
     @ViewBuilder
     private var serverPickers: some View {
         Picker("Server", selection: $currentServer) {
-            Text("Me").tag(Player.me)
+            Text(meLabel).tag(Player.me)
             Text("Opponent").tag(Player.opponent)
         }
         if matchType == .doubles {

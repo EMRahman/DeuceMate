@@ -64,6 +64,7 @@
   }
 
   var DOUBLES_PLAYERS = { me: "Me", partner: "Partner", opponentS1: "Opponent S1", opponentS2: "Opponent S2" };
+  var DOUBLES_SHORT = { me: "Me", partner: "Partner", opponentS1: "S1", opponentS2: "S2" };
   var DOUBLES_OUTCOMES = { doubleFault: "Double faults", winner: "Winners", forcedError: "Forced errors", unforcedError: "Unforced errors" };
 
   function attributionChoices(point, outcome) {
@@ -71,6 +72,44 @@
     var ourTeam = outcome === "winner" ? point.winner === "me"
       : outcome === "doubleFault" ? point.server === "me" : point.winner !== "me";
     return ourTeam ? ["me", "partner"] : ["opponentS1", "opponentS2"];
+  }
+
+  /* MatchType.sideLabel / possessiveSideLabel (ScoreTypes.swift). */
+  function sideLabel(matchType, side) {
+    if (matchType === "doubles") return side === "me" ? "Us" : "Opp";
+    return side === "me" ? "Me" : "Opp";
+  }
+  function statsSideLabel(matchType, side) {
+    return matchType === "doubles" && side !== "me" ? "Opponent" : sideLabel(matchType, side);
+  }
+  function possessiveSideLabel(matchType, side) {
+    if (matchType === "doubles") return side === "me" ? "Our" : "Opp";
+    return side === "me" ? "My" : "Opp";
+  }
+
+  function belongsToReceiver(outcome, shot) {
+    return outcome === "forcedError" ? shot === "serve"
+      : (outcome === "winner" || outcome === "unforcedError") && shot === "return";
+  }
+  function courtSide(point, noAd) {
+    var g = point.gameScoreAtStart;
+    if (!g || (noAd && !g.isTiebreak && g.server >= 3 && g.returner >= 3)) return null;
+    return (g.server + g.returner) % 2 === 0 ? "deuce" : "ad";
+  }
+  /* PendingPointInfo.knownOutcomePlayer (PointStat.swift): the server for aces
+     and double faults; the receiver once this set has shown who receives where. */
+  function knownOutcomePlayer(pending, outcome, shot, points, noAd) {
+    if (outcome === "doubleFault" || (outcome === "winner" && shot === "serve")) return pending.doublesServer || null;
+    var receivers = attributionChoices(pending, outcome), side = courtSide(pending, noAd);
+    var receivingTeam = pending.server === "me" ? "opponentS1" : "me";
+    if (!belongsToReceiver(outcome, shot) || !side || !receivers.includes(receivingTeam)) return null;
+    for (var i = points.length - 1; i >= 0; i--) {
+      var p = points[i], answered = courtSide(p, noAd);
+      if (p.setIndex !== pending.setIndex || p.server !== pending.server || !answered ||
+          !belongsToReceiver(p.outcome, p.endingShot) || !receivers.includes(p.doublesOutcomePlayer)) continue;
+      return answered === side ? p.doublesOutcomePlayer : receivers.find(function (r) { return r !== p.doublesOutcomePlayer; });
+    }
+    return null;
   }
 
   function doublesOutcomeBreakdown(points) {
@@ -258,7 +297,12 @@
       OUTCOME_LABELS: OUTCOME_LABELS,
       DOUBLES_PLAYERS: DOUBLES_PLAYERS,
       DOUBLES_OUTCOMES: DOUBLES_OUTCOMES,
+      DOUBLES_SHORT: DOUBLES_SHORT,
       attributionChoices: attributionChoices,
+      knownOutcomePlayer: knownOutcomePlayer,
+      sideLabel: sideLabel,
+      possessiveSideLabel: possessiveSideLabel,
+      statsSideLabel: statsSideLabel,
       doublesOutcomeBreakdown: doublesOutcomeBreakdown,
       USER_SELECTABLE_OUTCOMES: USER_SELECTABLE_OUTCOMES,
       ENDING_SHOT_LABELS: ENDING_SHOT_LABELS,
