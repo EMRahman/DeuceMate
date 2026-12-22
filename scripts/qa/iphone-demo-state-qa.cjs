@@ -25,7 +25,7 @@ async function testRemoteSecondServeWhileWatchShowsStats(browser) {
       phone.setSetting('track', true); phone.setSetting('iPhoneInput', true);
       shell.liveId = 'state-qa-remote-second-serve'; shell.matchPhase = 'play';
       shell.api.start({format: 'standard', server: 'me', tracking: true});
-      shell.push({id: 'match'}); phone.navigate('live');
+      shell.push({id: 'match'}); phone.navigate('live'); phone.render();
     });
     await c.page.keyboard.press('ArrowRight');
     check(await c.page.evaluate(() => window.DeuceMateShell.api.modalKind()) === 'stats', 'Watch stats must be open for this scenario');
@@ -33,6 +33,45 @@ async function testRemoteSecondServeWhileWatchShowsStats(browser) {
     check(await c.page.evaluate(() => window.DeuceMateShell.api.snapshot(false).resume.secondServe) === true,
       'an iPhone second-serve command must apply while the Watch shows its stats screen');
     pass('iPhone second-serve command is not blocked by the Watch stats screen');
+  } finally { await close(c); }
+}
+
+// Doubles: a serve-forced error asks for the receiver once per set, then fills
+// it in from the court side. Both screens call our side Us.
+async function testDoublesReceiverAskedOnce(browser) {
+  const c = await fresh(browser);
+  try {
+    await c.page.evaluate(() => {
+      const shell = window.DeuceMateShell, phone = window.DeuceMatePhone;
+      phone.setSetting('track', true); phone.setSetting('iPhoneInput', true);
+      shell.liveId = 'state-qa-receiver'; shell.matchPhase = 'play';
+      shell.api.start({format: 'standard', matchType: 'doubles', server: 'me', doublesServer: 'me', tracking: true});
+      shell.push({id: 'match'}); phone.navigate('live');
+    });
+    check((await c.page.locator('#watch-demo .w-row .w-name').allTextContents()).join() === 'Us,Op', 'the Watch must name doubles sides Us and Op');
+    await c.root.locator('.phone-live-name b').first().waitFor({timeout: TIMEOUT});
+    check((await c.root.locator('.phone-live-name b').allTextContents()).join() === 'US,OPP', 'the iPhone must name doubles sides US and OPP');
+    const send = (command, value) => c.page.evaluate(([command, value]) => {
+      window.DeuceMateShell.api.phoneCommand(command, value, window.DeuceMateShell.liveId);
+    }, [command, value]);
+    const sheet = c.page.locator('#watch-demo .sheet');
+    const serveForcedError = async () => {
+      await send('point', 'me');
+      await send('outcome', 'forcedError');
+      await sheet.getByText('Shot that forced it?').waitFor({timeout: TIMEOUT});
+      await send('shot', 'serve');
+    };
+    await serveForcedError();
+    await sheet.getByText('Who made the error?').waitFor({timeout: TIMEOUT});
+    await send('player', 'opponentS2');
+    for (const expected of ['opponentS1', 'opponentS2']) {
+      await serveForcedError();
+      await sheet.waitFor({state: 'hidden', timeout: TIMEOUT});
+      const saved = await c.page.evaluate(() => window.DeuceMateShell.api.snapshot().stats.at(-1).doublesOutcomePlayer);
+      check(saved === expected, 'the receiver must follow the court side, got ' + saved);
+    }
+    if (process.env.QA_SCREENSHOT) await c.page.screenshot({path: process.env.QA_SCREENSHOT});
+    pass('doubles asks for the receiver once per set and shows Us/Opp');
   } finally { await close(c); }
 }
 
@@ -876,6 +915,7 @@ async function main() {
     await testRemoteSecondServeWhileWatchShowsStats(browser);
     await testImportedMatchClearsDeletionTombstone(browser);
     await testWatchPromptsAnsweredFromPhone(browser);
+    await testDoublesReceiverAskedOnce(browser);
     pass("all state scenarios passed");
   } finally { await browser.close(); }
 }

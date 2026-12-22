@@ -406,9 +406,11 @@ struct ContentView: View {
     @ViewBuilder
     private func scoreRow(for player: ScoreViewModel.Player) -> some View {
         let isMe = player == .me
+        let isDoubles = viewModel.matchType == .doubles
 
-        ScoringScoreRow(isMe: isMe, label: isMe ? "Me" : "Op",
-                        indicatorWidth: viewModel.matchType == .doubles ? 34 : 20,
+        // "Op", not "Opp": the row has no spare width.
+        ScoringScoreRow(isMe: isMe, label: isMe ? viewModel.matchType.sideLabel(.me) : "Op",
+                        indicatorWidth: isDoubles ? 34 : 20,
                         background: rowBackground(for: player),
                         preview: livePreviewTarget == player) {
             serverIndicator(for: player)

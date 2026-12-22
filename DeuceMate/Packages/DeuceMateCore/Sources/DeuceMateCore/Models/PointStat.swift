@@ -31,6 +31,15 @@ public enum PointOutcome: String, Codable, CaseIterable, Identifiable, Sendable 
         }
     }
 
+    /// Whether the credited or charged player must be the one who received serve.
+    func belongsToReceiver(endingShot: EndingShot?) -> Bool {
+        switch self {
+        case .forcedError: return endingShot == .serve
+        case .winner, .unforcedError: return endingShot == .return
+        case .doubleFault, .uncategorized: return false
+        }
+    }
+
     public var attributionQuestion: String {
         self == .winner ? "Who hit the winner?" : "Who made the error?"
     }
@@ -137,6 +146,34 @@ public extension PendingPointInfo {
     func attributionChoices(for outcome: PointOutcome) -> [DoublesServer] {
         guard let team = outcome.attributedTeam(server: server, winner: winner) else { return [] }
         return DoublesServer.allCases.filter { $0.team == team }
+    }
+
+    /// The player this outcome must belong to, or `nil` when the user has to say.
+    ///
+    /// Aces and double faults belong to the server. A return winner, a missed
+    /// return and an error forced by the serve belong to the receiver. Partners
+    /// keep their receiving sides for a whole set, so one answer for either
+    /// side identifies the receiver for the rest of that set.
+    ///
+    /// S+1 and rally shots stay a question: either partner may have hit them.
+    func knownOutcomePlayer(
+        for outcome: PointOutcome, endingShot: EndingShot?,
+        in stats: [PointStat], noAdScoring: Bool
+    ) -> DoublesServer? {
+        if outcome == .doubleFault || (outcome == .winner && endingShot == .serve) {
+            return doublesServer
+        }
+        let receivers = attributionChoices(for: outcome)
+        guard outcome.belongsToReceiver(endingShot: endingShot),
+              receivers.allSatisfy({ $0.team != server }),
+              let side = CourtSide.of(gameScoreAtStart, noAdScoring: noAdScoring) else { return nil }
+        for stat in stats.reversed() where stat.setIndex == setIndex && stat.server == server {
+            guard stat.outcome.belongsToReceiver(endingShot: stat.endingShot),
+                  let player = stat.doublesOutcomePlayer, receivers.contains(player),
+                  let answeredSide = CourtSide.of(stat, noAdScoring: noAdScoring) else { continue }
+            return answeredSide == side ? player : receivers.first { $0 != player }
+        }
+        return nil
     }
 }
 

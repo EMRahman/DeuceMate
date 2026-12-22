@@ -361,8 +361,11 @@
     });
     row.append(node("span", {class: "phone-manual-label"}, title), number, controls); return row;
   }
+  function manualSide(side) {
+    return window.DeuceMateTracking.sideLabel(manualState.type, side);
+  }
   function manualServerInputs(phone) {
-    var out = [label("Server", selectInput(manualState.server, [["me", "Me"], ["opponent", "Opponent"]], function (v) { manualState.server = v; phone.render(); }))];
+    var out = [label("Server", selectInput(manualState.server, [["me", manualSide("me")], ["opponent", "Opponent"]], function (v) { manualState.server = v; phone.render(); }))];
     if (manualState.type === "doubles") out.push(label("Serving player", selectInput(manualState.doublesServer, [["me", "Me"], ["partner", "Partner"], ["opponentS1", "Opponent 1"], ["opponentS2", "Opponent 2"]], function (v) {
       manualState.doublesServer = v; manualState.server = v.indexOf("opponent") === 0 ? "opponent" : "me"; phone.render();
     })));
@@ -396,17 +399,17 @@
       (function (idx) {
         var set = manualState.sets[idx];
         function scoreRow(title, key, max) {return stepper(title, set[key], 0, max, function(v){set[key] = v;phone.render();}, "set-" + idx + "-" + key);}
-        out.appendChild(group("Set " + (idx + 1) + " (final)", [scoreRow("Me", "me", 7), scoreRow("Opponent", "opp", 7),
-          setIsTB(set) ? scoreRow("Tiebreak — Me", "tbMe", 30) : null, setIsTB(set) ? scoreRow("Tiebreak — Opp", "tbOpp", 30) : null].filter(Boolean)));
+        out.appendChild(group("Set " + (idx + 1) + " (final)", [scoreRow(manualSide("me"), "me", 7), scoreRow("Opponent", "opp", 7),
+          setIsTB(set) ? scoreRow("Tiebreak — " + manualSide("me"), "tbMe", 30) : null, setIsTB(set) ? scoreRow("Tiebreak — " + manualSide("opponent"), "tbOpp", 30) : null].filter(Boolean)));
       })(i);
     }
     var pure = manualState.completed === 2 && manualState.format === "standard", cur = [];
-    if (pure) cur.push(scoreInputRow(phone, "Super TB — Me", "tbMe", 0, 30), scoreInputRow(phone, "Super TB — Opp", "tbOpp", 0, 30));
+    if (pure) cur.push(scoreInputRow(phone, "Super TB — " + manualSide("me"), "tbMe", 0, 30), scoreInputRow(phone, "Super TB — " + manualSide("opponent"), "tbOpp", 0, 30));
     else {
-      cur.push(scoreInputRow(phone, "Games — Me", "gamesMe", 0, 6), scoreInputRow(phone, "Games — Opp", "gamesOpp", 0, 6));
+      cur.push(scoreInputRow(phone, "Games — " + manualSide("me"), "gamesMe", 0, 6), scoreInputRow(phone, "Games — " + manualSide("opponent"), "gamesOpp", 0, 6));
       if (manualState.gamesMe === 6 && manualState.gamesOpp === 6) {
         cur.push(manualToggle("In set tiebreak", manualState.tieBreak, function(v){manualState.tieBreak = v;phone.render();}));
-        if (manualState.tieBreak) cur.push(scoreInputRow(phone, "TB — Me", "tbMe", 0, 30), scoreInputRow(phone, "TB — Opp", "tbOpp", 0, 30));
+        if (manualState.tieBreak) cur.push(scoreInputRow(phone, "TB — " + manualSide("me"), "tbMe", 0, 30), scoreInputRow(phone, "TB — " + manualSide("opponent"), "tbOpp", 0, 30));
       }
     }
     if (pure || manualState.tieBreak) cur = cur.concat(manualServerInputs(phone));

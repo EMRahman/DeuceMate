@@ -383,7 +383,7 @@ private struct PointsGraphData {
                         y: m,
                         color: category.color,
                         symbol: category.symbol,
-                        label: "My \(category.label)"
+                        label: "\(record.matchType.possessiveSideLabel(.me)) \(category.label)"
                     ))
                 }
                 // Opponent outcomes — plotted on the Opponent line
@@ -395,7 +395,7 @@ private struct PointsGraphData {
                         y: o,
                         color: category.color,
                         symbol: category.symbol,
-                        label: "Opp \(category.label)"
+                        label: "\(record.matchType.possessiveSideLabel(.opponent)) \(category.label)"
                     ))
                 }
                 // Serving categories — plotted on the selected server's line.
@@ -410,7 +410,7 @@ private struct PointsGraphData {
                         y: m,
                         color: category.color,
                         symbol: category.symbol,
-                        label: "My \(category.displayLabel)"
+                        label: "\(record.matchType.possessiveSideLabel(.me)) \(category.displayLabel)"
                     ))
                 }
                 for category in ServingPointCategory.allCases
@@ -422,7 +422,7 @@ private struct PointsGraphData {
                         y: o,
                         color: category.color,
                         symbol: category.symbol,
-                        label: "Opp \(category.displayLabel)"
+                        label: "\(record.matchType.possessiveSideLabel(.opponent)) \(category.displayLabel)"
                     ))
                 }
                 // Ending shots framed as won / lost by phase. A point the focal
@@ -866,6 +866,7 @@ private extension View {
 // MARK: - Shared controls (legend, scatter chips, toggles)
 
 private struct PointsGraphLegend: View {
+    let matchType: MatchType
     let meColor: Color
     let oppColor: Color
     let showHeartRate: Bool
@@ -875,7 +876,7 @@ private struct PointsGraphLegend: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            legendItem(color: meColor,  label: "Me",       style: .line)
+            legendItem(color: meColor,  label: matchType.sideLabel(.me), style: .line)
             legendItem(color: oppColor, label: "Opponent", style: .line)
             if showHeartRate && hasHeartRateData {
                 legendItem(color: .red.opacity(0.75),  label: "Heart Rate", style: .line)
@@ -911,6 +912,7 @@ private struct PointsGraphLegend: View {
 }
 
 private struct PointsGraphScatterControls: View {
+    let matchType: MatchType
     @Binding var selectedMyOutcomes: Set<OutcomeCategory>
     @Binding var selectedOpponentOutcomes: Set<OutcomeCategory>
     @Binding var selectedMyServing: Set<ServingPointCategory>
@@ -1036,7 +1038,7 @@ private struct PointsGraphScatterControls: View {
                 section(title: "Outcomes") {
                     quickSelectRow
                     chipRow(
-                        title: "Me",
+                        title: matchType.sideLabel(.me),
                         items: OutcomeCategory.allCases,
                         isSelected: { selectedMyOutcomes.contains($0) },
                         toggle: { selectedMyOutcomes.formSymmetricDifference([$0]) },
@@ -1044,7 +1046,7 @@ private struct PointsGraphScatterControls: View {
                         color: { $0.color }
                     )
                     chipRow(
-                        title: "Opp",
+                        title: matchType.sideLabel(.opponent),
                         items: OutcomeCategory.allCases,
                         isSelected: { selectedOpponentOutcomes.contains($0) },
                         toggle: { selectedOpponentOutcomes.formSymmetricDifference([$0]) },
@@ -1057,7 +1059,7 @@ private struct PointsGraphScatterControls: View {
             if hasOutcomeData {
                 section(title: "Serving") {
                     chipRow(
-                        title: "Me",
+                        title: matchType.sideLabel(.me),
                         items: ServingPointCategory.allCases,
                         isSelected: { selectedMyServing.contains($0) },
                         toggle: { selectedMyServing.formSymmetricDifference([$0]) },
@@ -1065,7 +1067,7 @@ private struct PointsGraphScatterControls: View {
                         color: { $0.color }
                     )
                     chipRow(
-                        title: "Opp",
+                        title: matchType.sideLabel(.opponent),
                         items: ServingPointCategory.allCases,
                         isSelected: { selectedOpponentServing.contains($0) },
                         toggle: { selectedOpponentServing.formSymmetricDifference([$0]) },
@@ -1195,6 +1197,7 @@ private struct PointsGraphScatterControls: View {
 /// Shows cumulative points won plus the selected point's serving side,
 /// post-point game/match score, set-relative number, and any scatter chips.
 private struct PointsGraphSelectionSummary: View {
+    let matchType: MatchType
     let pointIndex: Int
     let setPointNumber: Int?
     let point: PointStat?
@@ -1213,8 +1216,8 @@ private struct PointsGraphSelectionSummary: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
 
-                scoreBadge(label: "Me",  count: me,  color: meColor)
-                scoreBadge(label: "Opp", count: opp, color: oppColor)
+                scoreBadge(label: matchType.sideLabel(.me), count: me,  color: meColor)
+                scoreBadge(label: matchType.sideLabel(.opponent), count: opp, color: oppColor)
 
                 if !scatter.isEmpty {
                     Divider().frame(height: 12)
@@ -1500,6 +1503,7 @@ struct PointsGraphView: View {
                     }
 
                     PointsGraphLegend(
+                        matchType: record.matchType,
                         meColor: meColor,
                         oppColor: oppColor,
                         showHeartRate: false,
@@ -1588,6 +1592,7 @@ struct PointsGraphView: View {
             let point = x > 0 && x <= stats.count ? stats[x - 1] : nil
             let matchScore = data.idByIndex[x].flatMap { data.matchScoreByID[$0] }
             PointsGraphSelectionSummary(
+                matchType: record.matchType,
                 pointIndex: x,
                 setPointNumber: data.setPointNumberByIndex[x],
                 point: point,
@@ -1788,6 +1793,7 @@ struct ExpandedPointsGraphView: View {
         ScrollView {
             VStack(spacing: 12) {
                 PointsGraphLegend(
+                    matchType: record.matchType,
                     meColor: meColor,
                     oppColor: oppColor,
                     showHeartRate: showHeartRate,
@@ -1797,6 +1803,7 @@ struct ExpandedPointsGraphView: View {
                 )
 
                 PointsGraphScatterControls(
+                    matchType: record.matchType,
                     selectedMyOutcomes: $selectedMyOutcomes,
                     selectedOpponentOutcomes: $selectedOpponentOutcomes,
                     selectedMyServing: $selectedMyServing,
@@ -1846,6 +1853,7 @@ struct ExpandedPointsGraphView: View {
             let point = x > 0 && x <= stats.count ? stats[x - 1] : nil
             let matchScore = data.idByIndex[x].flatMap { data.matchScoreByID[$0] }
             PointsGraphSelectionSummary(
+                matchType: record.matchType,
                 pointIndex: x,
                 setPointNumber: data.setPointNumberByIndex[x],
                 point: point,

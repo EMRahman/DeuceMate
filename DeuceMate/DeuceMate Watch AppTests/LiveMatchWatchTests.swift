@@ -137,6 +137,33 @@ struct LiveMatchWatchTests {
         #expect(vm.currentMatchStats.last?.doublesOutcomePlayer == nil)
     }
 
+    @Test func doublesServeForcedErrorAsksForTheReceiverOnlyOncePerSet() throws {
+        let files = try Files(), vm = model(files, scoreFirstPoint: false)
+        vm.startDoublesMatch(firstServer: .me)
+        vm.statsTrackingEnabled = true
+        vm.detailedShotTrackingEnabled = true
+
+        vm.winPoint(player: .me)
+        vm.selectOutcome(.forcedError)
+        vm.commitEndingShot(.serve)
+        #expect(vm.pendingAttribution != nil, "Nothing has shown who receives on the deuce side yet")
+        vm.commitAttribution(.opponentS2)
+
+        for expected in [DoublesServer.opponentS1, .opponentS2] {
+            vm.winPoint(player: .me)
+            vm.selectOutcome(.forcedError)
+            vm.commitEndingShot(.serve)
+            #expect(vm.pendingStatPoint == nil, "The receiver is known, so the point is saved without asking")
+            #expect(vm.currentMatchStats.last?.doublesOutcomePlayer == expected)
+        }
+
+        for _ in 0..<3 { vm.undo() }
+        vm.winPoint(player: .me)
+        vm.selectOutcome(.forcedError)
+        vm.commitEndingShot(.serve)
+        #expect(vm.pendingAttribution != nil, "Undoing the answer makes the Watch ask again")
+    }
+
     @Test func doublesDoubleFaultUsesServerBeforeRotationAndUndoRemovesIt() throws {
         let files = try Files(), vm = model(files, scoreFirstPoint: false)
         vm.startDoublesMatch(firstServer: .partner)

@@ -366,8 +366,8 @@
     detailStates.set(record.id, state);
     statsTab.classList.toggle("active", state.tab === "stats"); pointsTab.classList.toggle("active", state.tab === "points");
     function filtered() { return pts.filter(function (p) { return state.set === "all" || Number(p.setIndex || 0) === Number(state.set); }); }
-    var focalStatsLabel = record.matchType === "doubles" ? "Us" : "Me";
-    var opponentStatsLabel = record.matchType === "doubles" ? "Them" : "Opp";
+    var focalStatsLabel = window.DeuceMateTracking.sideLabel(record.matchType, "me");
+    var opponentStatsLabel = window.DeuceMateTracking.sideLabel(record.matchType, "opponent");
     function drawPointsWon(){pwSlot.replaceChildren();if(state.tab!=="stats")return;var scoped=filtered(),a=statsFor(scoped,"me"),b=statsFor(scoped,"opponent"),total=a.pointsWon+b.pointsWon;if(!total)return;var pw=el("div","pr-pw-card"),head=el("div","pr-pw-head");head.appendChild(el("div","pr-pw-side pr-pw-me",focalStatsLabel+"\n"+a.pointsWon+" pts · "+Math.round(a.pointsWon*100/total)+"%"));head.appendChild(el("div","pr-pw-mid","Points Won\n"+total+" total"));head.appendChild(el("div","pr-pw-side pr-pw-opp",opponentStatsLabel+"\n"+b.pointsWon+" pts · "+Math.round(b.pointsWon*100/total)+"%"));var bar=el("div","pr-pw-bar"),meBar=el("span"),oppBar=el("span");meBar.style.width=(a.pointsWon/total*100)+"%";oppBar.style.width=(b.pointsWon/total*100)+"%";bar.append(meBar,oppBar);pw.append(head,bar);pwSlot.appendChild(pw);}
     function setName(index) { return index === 2 && record.format === "standard" ? "TB" : "Set " + (index + 1); }
     function setFilter(parent) {
@@ -378,18 +378,18 @@
     function toggle(arr, value, fn) { var i = arr.indexOf(value); if (i < 0) arr.push(value); else arr.splice(i, 1); fn(); }
     function counts() { var m = statsFor(pts, "me"), o = statsFor(pts, "opponent"); return [m,o]; }
     function pillGroup(title, focal, keys, selected, match, names, colorFn, onChange) {
-      var row = el("div", "pr-pill-row"); row.appendChild(el("span", "pr-pill-side", focal === "me" ? "Me" : focal === "won" ? "Won" : focal === "lost" ? "Lost" : "Opp"));
+      var row = el("div", "pr-pill-row"); row.appendChild(el("span", "pr-pill-side", focal === "me" ? focalStatsLabel : focal === "won" ? "Won" : focal === "lost" ? "Lost" : opponentStatsLabel));
       keys.forEach(function (key) { var n = pts.filter(function (p) { return match(p, focal, key); }).length; var b = phone.button((names[key] || key) + " " + n, function () { toggle(selected, key, onChange); }, "pr-chip" + (selected.indexOf(key) >= 0 ? " selected" : "")); b.style.setProperty("--chip-color", colorFn(key)); b.setAttribute("aria-pressed", String(selected.indexOf(key) >= 0)); row.appendChild(b); });
       return row;
     }
     function appendInspector(parent) {
       if(state.selected<0||!pts[state.selected])return;
       var p=pts[state.selected],selection=graphSelection(record,pts,state.selected,timeline),info=el("div","pr-inspector"),head=el("div","pr-inspector-totals");
-      head.append(el("strong","","Set "+selection.set+" · Pt "+selection.point),el("span","pr-me","● Me "+selection.me),el("span","pr-opp","● Opp "+selection.opponent));info.append(head);
+      head.append(el("strong","","Set "+selection.set+" · Pt "+selection.point),el("span","pr-me","● "+focalStatsLabel+" "+selection.me),el("span","pr-opp","● "+opponentStatsLabel+" "+selection.opponent));info.append(head);
       var chips=el("div","pr-inspector-scatter");
       function chip(text,color){var badge=el("span","pr-inspector-badge",text);badge.style.setProperty("--chip-color",color);chips.append(badge);}
       ["me","opponent"].forEach(function(focal){
-        var mine=focal==="me",prefix=mine?"My ":"Opp ";
+        var mine=focal==="me",prefix=window.DeuceMateTracking.possessiveSideLabel(record.matchType,focal)+" ";
         (mine?state.outcomesMe:state.outcomesOpp).forEach(function(k){if(outcomeMatch(p,focal,k))chip(prefix+({winner:"W",forcedError:"FE",unforcedError:"UE",doubleFault:"DF"})[k],({winner:"#FFCC00",forcedError:"#AF52DE",unforcedError:"#FF3B30",doubleFault:"#FF9500"})[k]);});
         (mine?state.serveMe:state.serveOpp).forEach(function(k){if(servingMatch(p,focal,k))chip(prefix+({firstServe:"1st Serve",secondServe:"2nd Serve",doubleFault:"DF",ace:"Ace",serveForcedError:"Serve FE"})[k],({firstServe:"#30B0C7",secondServe:"#5856D6",doubleFault:"#FF9500",ace:"#FFCC00",serveForcedError:"#AF52DE"})[k]);});
       });
@@ -454,7 +454,7 @@
       }
       var expand=phone.button("",openExpandedGraph,"pr-graph-expand");expand.setAttribute("aria-label","Expand graph");expand.appendChild(phone.icon("expand"));graphSection.appendChild(expand);
       var totals=counts()[0],clean={resumeEvents:record.resumeEvents||[],selected:state.selected,outcomesMe:[],outcomesOpp:[],serveMe:[],serveOpp:[],shotsWon:[],shotsLost:[],showHR:false,showSteps:false};
-      var svg=graphSvg(pts,clean,function(idx){state.selected=idx;drawGraph();}),holder=el("div","pr-chart-wrap");holder.appendChild(svg);var leg=el("div","pr-chart-legend");leg.appendChild(el("span","pr-legend-me","Me"));leg.appendChild(el("span","pr-legend-opp","Opponent"));holder.appendChild(leg);graphSection.appendChild(holder);
+      var svg=graphSvg(pts,clean,function(idx){state.selected=idx;drawGraph();}),holder=el("div","pr-chart-wrap");holder.appendChild(svg);var leg=el("div","pr-chart-legend");leg.appendChild(el("span","pr-legend-me",focalStatsLabel));leg.appendChild(el("span","pr-legend-opp","Opponent"));holder.appendChild(leg);graphSection.appendChild(holder);
       appendInspector(graphSection);graphSection.appendChild(el("p","pr-muted pr-graph-caption","⤢ Expand to filter points"+(record.steps>0||pts.some(function(p){return p.heartRateBPM!=null||p.stepsCumulative!=null;})?" & add overlays":"")));
     }
     function openExpandedGraph() {
@@ -490,7 +490,7 @@
       }
       function drawControls() {
         var scroll = controls.scrollTop; controls.replaceChildren();
-        var legend = el("div", "pr-chart-legend"); legend.append(el("span", "pr-legend-me", "Me"), el("span", "pr-legend-opp", "Opponent"));
+        var legend = el("div", "pr-chart-legend"); legend.append(el("span", "pr-legend-me", focalStatsLabel), el("span", "pr-legend-opp", "Opponent"));
         if(state.showHR)legend.append(el("span","pr-legend-hr","Heart Rate"));if(state.showSteps)legend.append(el("span","pr-legend-steps","Steps"));
         var coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
         controls.append(legend, graphControls(update), el("p", "pr-muted pr-graph-caption", coarse ? "Pinch to zoom · Drag to pan · Double-tap to reset" : "Drag across the chart to zoom · Shift-drag to pan · Double-click to reset"));
@@ -686,9 +686,9 @@
           if (record.matchType === "doubles") {
             var tracking = window.DeuceMateTracking;
             actor = tracking.attributionChoices(p, p.outcome).includes(p.doublesOutcomePlayer)
-              ? tracking.DOUBLES_PLAYERS[p.doublesOutcomePlayer] : actor === "Me" ? "Our team" : "Opponents";
+              ? tracking.DOUBLES_PLAYERS[p.doublesOutcomePlayer] : actor === "Me" ? "Us" : "Opp";
           }
-          var chip = el("b", "phone-result-badge " + ((p.outcome === "winner" || p.outcome === "uncategorized" ? winner : !winner) ? "won" : "lost"), ({ winner: winner ? "W" : "Opp W", forcedError: "FE", unforcedError: "UE", doubleFault: "DF", uncategorized: winner ? "+" : "−" })[p.outcome] || "+");
+          var chip = el("b", "phone-result-badge " + ((p.outcome === "winner" || p.outcome === "uncategorized" ? winner : !winner) ? "won" : "lost"), ({ winner: winner ? "W" : window.DeuceMateTracking.possessiveSideLabel(record.matchType, "opponent") + " W", forcedError: "FE", unforcedError: "UE", doubleFault: "DF", uncategorized: winner ? "+" : "−" })[p.outcome] || "+");
           var outcome = el("span", "pr-point-outcome"); outcome.append(chip, document.createTextNode(labelOutcome(p.outcome) + " — " + actor)); main.append(outcome);
           var health = el("span", "pr-point-health"); if (p.endingShot) health.append(el("small", "", labelShot(p.endingShot))); if (p.heartRateBPM != null) health.append(el("small", "", "My HR: " + p.heartRateBPM + " bpm")); var steps = pointSteps(pts, original, record.resumeEvents); if (steps != null) health.append(el("small", "", steps + " steps"));
           row.append(el("span", "pr-point-index", String(i + 1)), main, health); list.append(row);

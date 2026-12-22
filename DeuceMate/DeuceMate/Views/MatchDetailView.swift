@@ -1222,14 +1222,10 @@ struct MatchDetailView: View {
 
     private func outcomeLabel(_ point: PointStat) -> String {
         let doubles = record.matchType == .doubles
-        func teamLabel(_ team: Player) -> String {
-            if doubles { return team == .me ? "Our team" : "Opponents" }
-            return team == .me ? "Me" : "Opp"
-        }
         let team = point.outcome.attributedTeam(server: point.server, winner: point.winner)
         let player = doubles ? point.doublesOutcomePlayer.flatMap { $0.team == team ? $0.playerLabel : nil } : nil
         let label = point.outcome == .uncategorized ? "Point" : point.outcome.displayLabel
-        return "\(label) — \(player ?? teamLabel(team ?? point.winner))"
+        return "\(label) — \(player ?? record.matchType.sideLabel(team ?? point.winner))"
     }
 
     @ViewBuilder
@@ -1238,7 +1234,7 @@ struct MatchDetailView: View {
         let (chipColor, chipText): (Color, String) = {
             switch point.outcome {
             case .winner:
-                return (isWin ? meColor : oppColor, isWin ? "W" : "Opp W")
+                return (isWin ? meColor : oppColor, isWin ? "W" : "\(record.matchType.possessiveSideLabel(.opponent)) W")
             case .doubleFault:
                 // Color the server who committed the double fault
                 return (point.server == .me ? meColor : oppColor, "DF")
@@ -1272,8 +1268,8 @@ struct MatchDetailView: View {
         }
     }
 
-    private var focalStatsLabel: String { record.matchType == .doubles ? "Us" : "Me" }
-    private var opponentStatsLabel: String { record.matchType == .doubles ? "Them" : "Opp" }
+    private var focalStatsLabel: String { record.matchType.sideLabel(.me) }
+    private var opponentStatsLabel: String { record.matchType.sideLabel(.opponent) }
 
     // MARK: - Visual header bar
 

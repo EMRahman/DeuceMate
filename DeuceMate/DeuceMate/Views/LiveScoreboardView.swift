@@ -136,7 +136,7 @@ struct LiveScoreboardView: View {
 
                     VStack(spacing: 0) {
                         playerRow(
-                            label: "ME",
+                            label: record.matchType.sideLabel(.me).uppercased(),
                             color: meColor,
                             isServing: record.currentServer == .me,
                             isOnSecondServe: record.isOnSecondServe,
@@ -154,7 +154,7 @@ struct LiveScoreboardView: View {
                             .overlay(Color.white.opacity(0.15))
 
                         playerRow(
-                            label: "OPP",
+                            label: record.matchType.sideLabel(.opponent).uppercased(),
                             color: oppColor,
                             isServing: record.currentServer == .opponent,
                             isOnSecondServe: record.isOnSecondServe,
@@ -215,7 +215,7 @@ struct LiveScoreboardView: View {
                             .font(.footnote)
                             .foregroundStyle(Self.dimWhite)
                         if status.showsSwipeHint {
-                            Text("↑ Me   ↓ Opp   ← Undo")
+                            Text("↑ \(record.matchType.sideLabel(.me))   ↓ \(record.matchType.sideLabel(.opponent))   ← Undo")
                                 .font(.system(size: 11, weight: .medium, design: .rounded))
                                 .foregroundStyle(Color.white.opacity(0.55))
                         }

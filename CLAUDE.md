@@ -677,7 +677,13 @@ compiler does not connect** (see §5). To add one, keep them consistent:
   Doubles categorization snapshots the individual server before rotation. Double
   faults and aces use that snapshot. Other classified outcomes can open a player
   step, which persists in AppState and syncs in the acknowledged live-state
-  reply. The chosen seat is from the winning team for winners and from the losing
+  reply. `PendingPointInfo.knownOutcomePlayer` (Core) skips that step when the
+  receiver must own the shot (return winner, missed return, serve-forced error) and
+  an earlier answer in the same set shows who receives on which court side; it is
+  derived from saved points, never stored, and mirrored in `watch-demo-tracking.js`.
+  Name the two sides on screen with `MatchType.sideLabel` (Me/Opp, or Us/Opp in
+  doubles), not literals. Exports still say Me/Opp.
+  The chosen seat is from the winning team for winners and from the losing
   team for errors. Team-only legacy points and skipped attribution stay unassigned.
   **Watch prompts reach the phone as `LiveMatchState.prompt`** (`LiveWatchPrompt`:
   changeover or doubles "Who serves next?", in the Watch's stacking order — the

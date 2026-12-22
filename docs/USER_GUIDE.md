@@ -212,6 +212,15 @@ The app auto-routes the question and available options based on who served and w
 | Opp | Opp | Forced Error | Shot that forced it? | Serve · S+1 · Rally |
 | Opp | Opp | Unforced Error | Shot of the error? | Return · Rally |
 
+In this table "Me" and "Opp" are the two sides of the score. Doubles matches show your side as **Us**.
+
+**Step 3 — Choose the player** (doubles only, and only when the app can't tell)
+
+- Aces and double faults go to the server without asking.
+- Return winners, missed returns and errors forced by the serve belong to the receiver. Partners keep their receiving sides for a whole set, so the app asks once per receiving team in each set, then fills in the player from the court side. If you pick the wrong player, undo back to that point and choose again.
+- S+1 and rally shots always ask, because either partner may have hit them. So does the deciding point in no-ad formats, where the receivers choose the side.
+- With Detailed Shot Tracking off, the app doesn't know how the point ended, so it asks for every outcome except double faults.
+
 S+1 is the server's third shot (serve plus one). It appears only when the server's shots are being attributed.
 
 After categorisation, the score updates, the point is saved to the match record, and game/set/match completion is checked.

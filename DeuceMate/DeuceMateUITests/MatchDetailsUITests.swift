@@ -1277,7 +1277,7 @@ final class MatchDetailsUITests: XCTestCase {
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Type")).firstMatch.tap()
             app.buttons["Doubles"].firstMatch.tap()
         }
-        increment("Games — Me", times: gamesMe)
+        increment(doubles ? "Games — Us" : "Games — Me", times: gamesMe)
         increment("Games — Opp", times: gamesOpp)
         let save = app.buttons["Save Match"]
         for _ in 0..<6 where !save.isHittable { app.swipeUp() }
