@@ -153,6 +153,8 @@
       signal: '<path d="M3 20v-4m6 4v-8m6 8V8m6 12V4" stroke-width="3"/>',
       wifi: '<path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0m-11 4a6 6 0 0 1 8 0m-4 4h0" stroke-width="2.5"/>',
       battery: '<rect x="1" y="5" width="19" height="14" rx="4"/><path d="M23 10v4M5 9h11v6H5Z"/>',
+      cloudCheck: '<path d="M7 19H6a4 4 0 0 1-1-7.9A7 7 0 0 1 18.6 9a5 5 0 0 1-.6 10h-1M9.5 14.5l2 2 4-4"/>',
+      cloudSync: '<path d="M7 19H6a4 4 0 0 1-1-7.9A7 7 0 0 1 18.6 9a5 5 0 0 1-.6 10h-1M9.5 14.5a2.5 2.5 0 1 1 5 0"/>',
       cloudWarning: '<path d="M7 19H6a4 4 0 0 1-1-7.9A7 7 0 0 1 18.6 9a5 5 0 0 1-.6 10h-1M12 10v5m0 3h0"/>',
       refresh: '<path d="M20 11a8 8 0 0 0-14-4L4 9m0-6v6h6M4 13a8 8 0 0 0 14 4l2-2m0 6v-6h-6"/>',
       antenna: '<circle cx="12" cy="12" r="2"/><path d="M8 8a5.7 5.7 0 0 0 0 8m8-8a5.7 5.7 0 0 1 0 8M5 5a10 10 0 0 0 0 14m14-14a10 10 0 0 1 0 14"/>',
@@ -463,10 +465,12 @@
     // pause glyph for an unfinished match, and "Score only" when there are
     // no point stats. Matches with stats carry no badge.
     var statusText = rec.id === S.liveId ? "Live" : !rec.endTime ? "" : (rec.stats || []).length ? null : "Score only";
-    var badge = statusText == null ? null : statusText === "" ? h("span", { class: "phone-row-badge", "aria-label": "In progress" }, icon("pause")) : h("span", { class: "phone-row-badge" }, icon(statusText === "Live" ? "stats" : "score"), statusText);
-    var location = h("span", { class: "phone-row-badge phone-storage-badge", "aria-label": storageLabel(rec), title: storageLabel(rec) });
+    var badge = statusText == null ? null : statusText === "" ? h("span", { class: "phone-row-glyph phone-pause-badge", "aria-label": "In progress" }, icon("pause")) : h("span", { class: "phone-row-badge" }, icon(statusText === "Live" ? "stats" : "score"), statusText);
+    var watchOnly = storageLabel(rec) === "On Apple Watch only";
+    var location = h("span", { class: (watchOnly ? "phone-row-badge phone-storage-warn " : "phone-row-glyph ") + "phone-storage-badge", "aria-label": storageLabel(rec), title: storageLabel(rec) });
     if (storageLabel(rec) !== "iPhone only") location.append(icon("watch"));
-    if (storageLabel(rec) !== "On Apple Watch only") location.append(icon("phone"));
+    if (!watchOnly) location.append(icon("phone"));
+    else location.append(icon("cloudWarning"));
     var resultPill = rec.endTime ? h("span", { class: "phone-result-badge " + (rec.iWon === true ? "won" : rec.iWon === false ? "lost" : "draw") }, rec.iWon === true ? "Won" : rec.iWon === false ? "Lost" : "Draw") : null;
     b.append(h("span", { class: "phone-row-top" }, h("span", { class: "phone-row-date" }, rowDate(rec)), h("span", { class: "phone-row-badges" }, badge, connection.paired ? location : null)),
       h("span", { class: "phone-row-score-line" }, h("strong", { class: "phone-row-score" }, window.DeuceMatePhoneReports.score(rec, "me")), resultPill));
@@ -632,9 +636,21 @@
     showSheet("iCloud Drive Unavailable", content, { detent: "medium" });
   }
   function cloudStatusText() {
-    if (cloudState === "uploaded") return "☁ Backed up to iCloud (simulated)";
-    if (cloudState === "pending") return "☁ Waiting to upload to iCloud (simulated)";
-    return "☁ iCloud unavailable — stored on iPhone";
+    if (cloudState === "uploaded") return "Backed up to iCloud (simulated)";
+    if (cloudState === "pending") return "Waiting to upload to iCloud (simulated)";
+    return "iCloud unavailable — stored on iPhone";
+  }
+  function openCloudPopover(anchorEl) {
+    var content = h("div", { class: "phone-cloud-popover" },
+      note("Your full history stays on this iPhone. Apple Watch keeps up to " + S.COMPLETED_CAP + " completed and " + S.IN_PROGRESS_CAP + " in progress."));
+    if (cloudState !== "uploaded" && cloudState !== "pending") {
+      content.append(button("Turn On iCloud Drive…", function () { closeSheet(); cloudGuide(); }, "phone-cloud-popover-action"));
+    }
+    showSheet(cloudStatusText(), content, {
+      presentation: "popover",
+      width: 280,
+      anchor: anchorEl ? function () { return anchorEl.getBoundingClientRect(); } : null
+    });
   }
   // Native PastMatchesView.rowDateText: "19 Dec 2026 · 20:34", no Finished/Last activity.
   function rowDate(rec) {
@@ -741,10 +757,23 @@
   function matches() {
     var out = h("div", {});
     var live = connection.paired && connection.activation === "ready" ? liveRecord() : null;
+    if (cloudState === "unavailable") {
+      var banner = button("", cloudGuide, "phone-cloud-banner");
+      banner.dataset.testid = "icloud-status-banner";
+      banner.append(icon("cloudWarning"), h("span", { class: "phone-cloud-banner-text" }, cloudStatusText()), icon("chevron"));
+      var bannerCard = card(banner);
+      bannerCard.classList.add("phone-cloud-banner-card");
+      out.append(bannerCard);
+    }
     var reminder = !live ? exportReminderDue() : null;
     if (reminder) out.append(exportReminderCard(reminder));
-    out.append(window.DeuceMatePhoneTrends.headline(phone));
-    out.append(window.DeuceMatePhoneMatchInfo.opponentsSection(phone));
+    // Combined headerless overview card: Trends + Opponents.
+    var overview = card(
+      window.DeuceMatePhoneTrends.headline(phone),
+      window.DeuceMatePhoneMatchInfo.opponentsSection(phone)
+    );
+    overview.classList.add("phone-overview-card");
+    out.append(overview);
     if (connection.activation === "connecting") out.append(card(heading("Connecting to Apple Watch…"), note("Your iPhone archive stays available while Watch connectivity starts.")));
     else if (connection.activation === "unavailable") out.append(card(heading("Apple Watch Unavailable"), note("Watch connectivity couldn't be started. You can still create, review, and export matches on this iPhone.")));
     if (connection.syncing) out.append(card(note("Syncing with Apple Watch… Your saved iPhone matches remain available.")));
@@ -758,22 +787,12 @@
     var past = sortRecords(all).filter(function (r) { return !live || r.id !== live.id; });
     var inProgress = past.filter(function (r) { return r.iWon == null && r.endTime == null; });
     var completed = past.filter(function (r) { return !(r.iWon == null && r.endTime == null); });
-    // Native: counted section titles, and the iCloud line (expandable to the
-    // Watch limits) once, under the first match section's title.
-    function archiveStatus() {
-      var details = h("details", { class: "phone-note phone-archive-status" },
-        h("summary", { style: "cursor:pointer" }, cloudStatusText()),
-        h("div", { style: "margin-top:4px" }, "Your full history stays on this iPhone. Apple Watch keeps up to " + S.COMPLETED_CAP + " completed and " + S.IN_PROGRESS_CAP + " in progress."),
-        cloudState === "uploaded" || cloudState === "pending" ? null : button("Turn On iCloud Drive…", cloudGuide, "phone-cloud-status"));
-      return details;
-    }
     if (inProgress.length) {
-      out.append(heading("In Progress · " + inProgress.length), archiveStatus());
+      out.append(heading("In Progress · " + inProgress.length));
       out.append(card(inProgress.map(row)));
     }
     if (completed.length || !past.length) {
-      out.append(heading(completed.length ? "Past Matches · " + completed.length : "Past Matches"));
-      if (!inProgress.length) out.append(archiveStatus());
+      out.append(heading(completed.length ? "Completed · " + completed.length : "Completed"));
       if (completed.length) out.append(card(completed.map(row)));
       else {
         var emptyTitle = connection.activation === "connecting" ? "Connecting to Apple Watch…" : connection.activation === "unavailable" ? "Apple Watch Unavailable" : connection.paired ? "No Matches Yet" : "No Apple Watch Paired";
@@ -977,16 +996,23 @@
     nav.replaceChildren();
     if (screen === "matches") {
       var entry = button("", function () { navigate("manual"); }); entry.append(icon("edit"));
+      entry.setAttribute("aria-label", "Manual match entry");
+      var matchTools = h("div", { class: "phone-nav-tools" });
+      var cloudBtn = button("", function () { openCloudPopover(cloudBtn); }, "phone-cloud-button" + (cloudState === "unavailable" ? " warn" : ""));
+      cloudBtn.dataset.testid = "icloud-status-button";
+      cloudBtn.setAttribute("aria-label", cloudStatusText());
+      cloudBtn.append(icon(cloudState === "uploaded" ? "cloudCheck" : cloudState === "pending" ? "cloudSync" : "cloudWarning"));
       var config = button("", function () { navigate("settings"); }); config.append(icon("gear"));
-      nav.append(entry, h("strong", {}, "Matches"), config);
+      config.setAttribute("aria-label", "Settings");
+      matchTools.append(cloudBtn, config);
+      nav.append(entry, h("strong", {}, "Matches"), matchTools);
     } else {
       var back = button(screen === "trends" ? "" : screen === "manual" ? "Cancel" : "Done", function () { if (screen === "live") setOrientation(false); navigate("matches"); });
       if (screen === "trends") back.append(icon("back"));
       nav.append(back, h("strong", {}, { settings: "Settings", manual: "Manual Entry", detail: "Match Stats", live: "Live Scoreboard", trends: "Trends" }[screen] || "Matches"));
       if (screen === "trends") nav.append(h("span", { class: "phone-nav-spacer", "aria-hidden": "true" }));
+      nav.firstChild.setAttribute("aria-label", screen === "manual" ? "Cancel" : "Back to Matches");
     }
-    nav.firstChild.setAttribute("aria-label", screen === "matches" ? "Manual match entry" : screen === "manual" ? "Cancel" : "Back to Matches");
-    if (screen === "matches") nav.lastChild.setAttribute("aria-label", "Settings");
     var content;
     if (screen === "settings") content = window.DeuceMatePhoneSettings.settings(phone);
     else if (screen === "manual") content = window.DeuceMatePhoneSettings.manual(phone);

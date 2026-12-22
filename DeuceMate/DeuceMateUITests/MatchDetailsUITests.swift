@@ -253,28 +253,33 @@ final class MatchDetailsUITests: XCTestCase {
         let pending = createMatch(gamesMe: 2, complete: false)
         let completed = createMatch(gamesMe: 3, complete: true)
 
-        // In Progress sits above Past Matches even when a completed match is newer.
+        // In Progress sits above Completed even when a completed match is newer.
         let pendingRow = app.buttons[pending]
         let completedRow = app.buttons[completed]
         for _ in 0..<5 where !completedRow.exists { app.swipeUp() }
         XCTAssertTrue(pendingRow.waitForExistence(timeout: 5))
         XCTAssertTrue(completedRow.waitForExistence(timeout: 5))
         XCTAssertLessThan(pendingRow.frame.minY, completedRow.frame.minY,
-                          "In Progress matches appear above Past Matches")
+                          "In Progress matches appear above Completed")
 
         // Both match sections are counted, like the Watch's history.
         XCTAssertTrue(anyElement(containing: "In Progress · ").exists)
-        XCTAssertTrue(anyElement(containing: "Past Matches · ").exists)
+        XCTAssertTrue(anyElement(containing: "Completed · ").exists)
 
-        // The iCloud line starts collapsed and expands on tap to explain
-        // where matches are kept.
-        let summaryToggle = app.buttons["archive-summary-toggle"]
-        XCTAssertTrue(summaryToggle.waitForExistence(timeout: 5))
+        // The iCloud status icon sits in the navigation bar and opens a
+        // popover explaining where matches are kept, with Archive Diagnostics.
+        let iCloudButton = app.navigationBars["Matches"].buttons["icloud-status-button"]
+        XCTAssertTrue(iCloudButton.waitForExistence(timeout: 5))
         XCTAssertFalse(anyElement(containing: "Apple Watch keeps up to").exists,
-                       "Watch storage limits stay collapsed by default")
-        summaryToggle.tap()
+                       "Watch storage limits stay inside the iCloud popover until tapped")
+        iCloudButton.tap()
         XCTAssertTrue(anyElement(containing: "Apple Watch keeps up to").waitForExistence(timeout: 5))
-        summaryToggle.tap()
+        let diagnosticsButton = app.buttons["icloud-popover-diagnostics"]
+        XCTAssertTrue(diagnosticsButton.waitForExistence(timeout: 5))
+        diagnosticsButton.tap()
+        XCTAssertTrue(app.navigationBars["Archive Diagnostics"].waitForExistence(timeout: 5))
+        app.navigationBars["Archive Diagnostics"].buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Matches"].waitForExistence(timeout: 5))
 
         // Search stays hidden at the top until pulled down.
         let search = app.textFields["Search players"]
@@ -285,7 +290,7 @@ final class MatchDetailsUITests: XCTestCase {
         search.typeText("Singles")
         XCTAssertTrue(app.buttons[pending].waitForExistence(timeout: 5))
         search.typeText(" missing\(token)")
-        XCTAssertTrue(app.staticTexts["No matching past matches"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No matching matches"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Try another player or filter."].exists)
         app.buttons["Clear all"].tap()
         XCTAssertTrue(app.buttons[pending].waitForExistence(timeout: 5))

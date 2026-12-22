@@ -668,12 +668,13 @@
     phone.showSheet("Opponents", body, { detent: "large" });
   }
   function opponentsSection(phone) {
-    var wrap = h("section", "pr-native-section mi-section"), card = h("div", "pr-native-card mi-card"), n = opponentEntries(phone).length;
-    var b = phone.button("", function () { opponentsSheet(phone); }, "mi-row"), copy = h("span", "mi-row-copy"); copy.append(h("span", "mi-row-title", "Head-to-head records"));
-    b.append(phone.icon("people"), copy, h("span", "mi-row-count", String(n)), phone.icon("chevron")); b.classList.add("mi-opponents"); b.setAttribute("aria-label", "Head-to-head records, " + n);
-    card.append(b); wrap.append(h("h3", "pr-native-section-title", "Opponents"), card);
-    if (!n) wrap.append(h("p", "phone-note mi-footer", "Add opponent names in Match Info to see head-to-head records here."));
-    return wrap;
+    var n = opponentEntries(phone).length;
+    var b = phone.button("", function () { opponentsSheet(phone); }, "mi-row"), copy = h("span", "mi-row-copy");
+    copy.append(h("span", "mi-row-title", "Opponents"));
+    b.append(phone.icon("people"), copy, h("span", "mi-row-count", String(n)), phone.icon("chevron"));
+    b.classList.add("mi-opponents");
+    b.setAttribute("aria-label", "Opponents, " + n);
+    return b;
   }
 
   window.DeuceMatePhoneMatchInfo = {

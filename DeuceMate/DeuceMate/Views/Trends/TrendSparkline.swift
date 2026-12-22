@@ -111,10 +111,9 @@ struct TrendSparkline: View {
             }
             Spacer(minLength: 8)
             chart
-                .frame(width: 60, height: 22)
+                .frame(width: 60, height: 18)
             deltaChip
         }
-        .padding(.vertical, 2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(accessibilityLabel))
     }

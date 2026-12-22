@@ -38,8 +38,7 @@ async function main() {
     if (uncategorizedRecord) assert.equal(await root.locator(`.phone-match-wrap[data-match-id="${uncategorizedRecord.id}"] .phone-row-badge`, {hasText: "Score only"}).count(), 0, "native archive badge depends on point history, independently of outcome categorization");
     await appearance("archive", root.locator(".phone-trends-card"), "rgb(0, 0, 0)");
     assert.equal(await color(root.locator(".phone-row-score").first(), "color"), "rgb(0, 0, 0)", "light archive scores must use native primary black text");
-    await root.locator(".phone-body .phone-archive-status > summary").first().click();
-    await click(root.locator(".phone-body"), "Turn On iCloud Drive…");
+    await root.locator('[data-testid="icloud-status-banner"]').click();
     const guide = root.locator(".phone-dialog");
     for (const scheme of ["light", "dark", "light"]) {
       await page.emulateMedia({colorScheme: scheme});

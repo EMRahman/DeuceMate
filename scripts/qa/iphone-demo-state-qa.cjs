@@ -331,9 +331,12 @@ async function testConnectivityAndFailureRetainCache(browser) {
 async function testSettingsSyncAndCloudGuide(browser) {
   const c = await fresh(browser);
   try {
-    // The iCloud line is now the collapsible archive summary; its fix sits inside.
-    await c.root.locator('.phone-body .phone-archive-status > summary', {hasText: 'iCloud unavailable — stored on iPhone'}).first().click();
-    await click(c.root.locator('.phone-body'), 'Turn On iCloud Drive…');
+    // The iCloud toolbar icon opens the status popover (with Watch limits and fix);
+    // the top banner also opens the iCloud Drive guide directly when unavailable.
+    await c.root.locator('[data-testid="icloud-status-button"]').click();
+    const popover = c.root.locator('.phone-dialog');
+    await popover.getByText('Apple Watch keeps up to', {exact: false}).waitFor();
+    await click(popover, 'Turn On iCloud Drive…');
     const dialog = c.root.locator('.phone-dialog');
     await dialog.getByRole('heading', {name: 'iCloud Drive Unavailable', exact: true}).waitFor();
     check(await dialog.locator('li').count() === 4, 'iCloud guide must retain all four native setup steps');
