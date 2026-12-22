@@ -210,7 +210,7 @@ the playing-style notes and Game Plan bullets under KNOW WHO YOU PLAYED.
 
 ### Version 1.5.1 - A more compact Matches screen
 
-**Draft for TestFlight.** Prepared on 22 December 2026 for 1.5.1 (20), with the
+**Submitted** on 22 December 2026 with 1.5.1 (20). Prepared the same day, with the
 same test devices as 1.5.0: iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS
 (watchOS 26.6.1). Entered on the 1.5.1 version page in App Store Connect.
 
@@ -723,10 +723,10 @@ App Review Information persists across versions in App Store Connect, so the
 previous submission's text is probably still sitting in the field — check it
 rather than assuming the field is empty.
 
-### 1.5.1 (draft)
+### 1.5.1 (submitted)
 
-Draft for the 1.5.1 version page, replacing the 1.5.0 text App Store Connect
-carries over. Same review devices as 1.5.0, with the watchOS version corrected.
+Submitted with 1.5.1 (20) on 22 December 2026, in place of the 1.5.0 text App
+Store Connect carried over. Same review devices as 1.5.0, with the watchOS version corrected.
 
 ```
 This is an update to a previously approved app. No new

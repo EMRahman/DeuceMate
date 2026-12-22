@@ -5,7 +5,7 @@ Current pre-flight review of DeuceMate against the
 focused on upload blockers, likely rejection reasons, and the manual work needed
 in App Store Connect.
 
-## Release candidate — 1.5.1 (build 20)
+## Submitted — 1.5.1 (build 20), 22 December 2026
 
 The iPhone app and embedded Apple Watch app are configured as
 `MARKETING_VERSION = 1.5.1` and `CURRENT_PROJECT_VERSION = 20` in both Debug and
@@ -26,7 +26,8 @@ internal TestFlight group. The 1.5.1 version page has the draft What's New and
 App Review notes, build 20 and the two replaced screenshots (slots 1 and 7);
 Description and Keywords carried over from 1.5.0. Promotional Text was replaced
 the same day with an evergreen line that describes the app, and goes live with
-1.5.1. Not yet submitted for review.
+1.5.1. The owner submitted 1.5.1 (20) for review on 22 December 2026. The
+TestFlight boxes below were not confirmed one by one, as with 1.4.0 and 1.5.0.
 
 - [ ] Install 1.5.1 (20) through TestFlight as an upgrade over 1.5.0 and check
   the Matches screen: the top card opens Trends and Opponents; the iCloud icon
@@ -36,10 +37,11 @@ the same day with an evergreen line that describes the app, and goes live with
 - [ ] With iCloud Drive off for DeuceMate, the icon turns orange, the banner
   appears and "Turn On iCloud Drive…" is offered.
 - [ ] Watch: start and finish a short match; it arrives on the iPhone.
-- [ ] Finalise What's New and the App Review notes
+- [x] Finalise What's New and the App Review notes
   ([1.5.1](APP_STORE_METADATA.md#version-151---a-more-compact-matches-screen)),
-  then submit for review.
-- [ ] Tag the uploaded commit `v1.5.1`.
+  then submit for review. Submitted on 22 December 2026.
+- [x] Tag the uploaded commit `v1.5.1`: an annotated tag on `28b4c28`, pushed on
+  22 December 2026 before this PR merged. Merge after release.
 
 ## Release candidate — 1.5.0 (build 19)
 
