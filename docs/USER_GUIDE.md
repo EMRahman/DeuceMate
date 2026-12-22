@@ -348,9 +348,17 @@ outcome data was collected. This applies to singles and doubles. Points recorded
 with tracking off still contribute to the score graph, but never to serve pills
 or serve markers; the current tracking setting does not change older match data.
 
-In doubles, the sides are **Us** and **Opponent**. When players were recorded,
-**Me**, **Partner**, **S1** and **S2** each have their own outcome pills under
-their team's, so you can mark any mix of players on the graph.
+In doubles, the sides are **Us** and **Opponent**. A **Me / Partner / S1 / S2**
+row at the top narrows the counts and graph marks in every section to the players
+you pick; pick none for everyone. Outcomes and Ending Shots go by who hit the
+winner or made the error, Serving by who served. Points where the player isn't
+known are left out while a player is picked.
+
+In the match's **Stats** tab, each Outcome Breakdown, Serve and Return stat has
+three bars in doubles: **Us** against **Opponent**, then **Me** against **S1**,
+then **Partner** against **S2**. Who received is worked out from that set's
+return winners and errors, and each section says how many points it couldn't
+place.
 
 An interactive timeline view on iPhone plots cumulative points for both players across the whole match, with the following overlays and controls:
 

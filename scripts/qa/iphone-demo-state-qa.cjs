@@ -75,7 +75,7 @@ async function testDoublesReceiverAskedOnce(browser) {
   } finally { await close(c); }
 }
 
-// Doubles reports: Us / Opponent labels, and outcome pills for each player.
+// Doubles reports: Us / Opponent labels, and one player filter for the whole graph.
 async function testDoublesOutcomePills(browser) {
   const c = await fresh(browser);
   try {
@@ -88,21 +88,32 @@ async function testDoublesOutcomePills(browser) {
       });
       phone.updateRecord(record.id, saved => { saved.stats = record.stats; });
       const count = player => T.doublesOutcomeBreakdown(record.stats).counts[player]?.winner || 0;
-      return {id: record.id, partner: count('partner'), s1: count('opponentS1')};
+      return {id: record.id, partner: count('partner'), s1: count('opponentS1'), allUs: count('partner') + count('me')};
     });
     await c.root.locator(`[data-match-id="${expected.id}"] .phone-match-row`).click();
     check((await c.root.locator('.pr-legend-opp').first().textContent()) === 'Opponent', 'the graph legend must say Opponent');
+    check(await c.root.getByText('Outcomes by Player').count() === 0, 'the separate per-player list must be gone');
+    const winners = c.root.locator('[data-stat="Winners"]');
+    check(await winners.locator('.pr-split-bar').count() === 3, 'doubles needs a team bar and two player bars');
+    check((await winners.locator('.pr-player-names').allTextContents()).join() === 'MeS1,PartnerS2', 'the player bars pair Me with S1 and Partner with S2');
+    const values = await winners.locator('.pr-split-value').allTextContents();
+    check(values[2] + ',' + values[4] === `${expected.allUs - expected.partner},${expected.partner}` && values[3] === String(expected.s1), 'player bars must show their own winners, got ' + values);
+    if (process.env.QA_SCREENSHOT) { await winners.scrollIntoViewIfNeeded(); await c.root.locator('.phone-frame').screenshot({path: process.env.QA_SCREENSHOT.replace('.png', '-stats.png')}); }
     await c.root.getByRole('button', {name: 'Expand graph', exact: true}).click();
     const controls = c.root.locator('.pr-graph-controls');
-    check((await controls.locator('.pr-pill-side').allTextContents()).slice(0, 6).join() === 'Us,Me,Partner,Opponent,S1,S2', 'each player needs outcome pills under their team');
+    const players = controls.getByRole('group', {name: 'Players', exact: true});
+    check((await players.locator('button').allTextContents()).join() === 'Me,Partner,S1,S2', 'the graph needs one row of player pills');
+    check(await controls.getByRole('group').count() === 1, 'the player pills must appear only once');
     const marks = c.root.locator('.pr-expanded-stage [aria-label*="Winner"]');
-    check(await marks.count() === 0, 'no marks before a pill is chosen');
-    await click(controls.getByRole('group', {name: 'Partner', exact: true}), 'W ' + expected.partner);
-    check(await marks.count() === expected.partner, 'the Partner pill must mark only their winners');
-    await click(controls.getByRole('group', {name: 'Opponent S1', exact: true}), 'W ' + expected.s1);
-    check(await marks.count() === expected.partner + expected.s1, 'pills for two players must combine');
+    await click(controls, 'W ' + expected.allUs);
+    check(await marks.count() === expected.allUs, 'Us W must mark every one of our winners');
+    await click(players, 'Partner');
+    check(await marks.count() === expected.partner, 'the Partner pill must narrow marks to their winners');
+    await click(players, 'S1');
+    check(await marks.count() === expected.partner, 'our W pill must not mark opponents');
+    check((await controls.locator('button', {hasText: /^W /}).allTextContents()).join() === `W ${expected.partner},W ${expected.s1}`, 'figures must follow the player pills');
     if (process.env.QA_SCREENSHOT) await c.root.locator('.phone-frame').screenshot({path: process.env.QA_SCREENSHOT.replace('.png', '-graph.png')});
-    pass('doubles reports show Us / Opponent and player outcome pills');
+    pass('doubles reports show team and player bars, and one graph player filter');
   } finally { await close(c); }
 }
 

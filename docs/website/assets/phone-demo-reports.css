@@ -618,3 +618,6 @@
 .phone-device-dialog .gp-preview { width:100%; box-sizing:border-box; min-height:420px; padding:12px; border:0; border-radius:12px; background:var(--sheet-card); color:var(--sheet-text); font:12px/1.4 ui-monospace,monospace; resize:none; }
 .phone-row-caption .phone-row-format { font-size:inherit; }
 .pr-doubles .pr-pill-side,.phone-graph-dialog .pr-doubles .pr-pill-side { flex:0 0 62px; }
+.pr-player-names{display:flex;justify-content:space-between;padding:3px 44px 1px;font-size:10px;opacity:.65}
+.pr-split-line.pr-player-line{font-size:.85em}
+.pr-wue-values{display:flex;flex-direction:column;align-items:flex-end}
