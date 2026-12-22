@@ -656,42 +656,52 @@
       var pulse = pulseSection(scoped, maxHR); if (pulse) wrap.append(pulse);
       function comparisons(title, rows, sides, note) { var body = el("div", "pr-comparisons"); rows.forEach(function (r) { body.append(r); }); var section = nativeSection(title, body, true, sides); if (note) section.append(phone.note(note)); wrap.append(section); }
       function ratioRow(label, mn, md, on, od, sub) { return splitRow(label, mn, md, on, od, false, sub); }
-      /* Doubles: one player per side may narrow the outcome, serve and return bars. */
+      /* Doubles: under each team bar, Me against S1 and Partner against S2. */
       var T = window.DeuceMateTracking, doubles = record.matchType === "doubles";
       var hitters = {}, servers = doubles ? T.doublesPointServers(record) : {}, receivers = doubles ? T.doublesReceivers(record) : {};
       if (doubles) pts.forEach(function (p) { if (T.attributionChoices(p, p.outcome).includes(p.doublesOutcomePlayer)) hitters[p.id] = p.doublesOutcomePlayer; });
-      var canFilter = Object.keys(hitters).length + Object.keys(servers).length > 0;
-      var chosen = canFilter ? state.statsPlayers || (state.statsPlayers = {}) : {};
-      var sides = [chosen.me && T.DOUBLES_SHORT[chosen.me], chosen.opponent && T.DOUBLES_SHORT[chosen.opponent]];
-      function sideStats(team, ids, whole) { return chosen[team] ? statsFor(scoped.filter(function (p) { return ids[p.id] === chosen[team]; }), team) : whole; }
-      function missing(count) { return ["me", "opponent"].reduce(function (n, team) { return n + (chosen[team] ? scoped.filter(function (p) { return count(p, team); }).length : 0); }, 0); }
-      function note(n, text) { return n ? n + " " + text : ""; }
-      if (categorized.length && canFilter) {
-        var picker = el("div", "pr-player-picker"); picker.setAttribute("role", "group"); picker.setAttribute("aria-label", "Players");
-        [["me", "me"], ["me", "partner"], ["", ""], ["opponent", "opponentS1"], ["opponent", "opponentS2"]].forEach(function (entry) {
-          if (!entry[0]) { picker.append(el("span", "pr-muted", "Players")); return; }
-          var team = entry[0], player = entry[1], on = chosen[team] === player;
-          var b = phone.button(T.DOUBLES_SHORT[player], function () { chosen[team] = on ? null : player; paint(); }, "pr-player-chip " + team);
-          b.setAttribute("aria-label", T.DOUBLES_PLAYERS[player]); b.setAttribute("aria-pressed", String(on)); picker.append(b);
-        });
-        wrap.append(picker);
+      var pairs = Object.keys(hitters).length + Object.keys(servers).length > 0 ? [["me", "opponentS1"], ["partner", "opponentS2"]] : [];
+      function sides(ids) {
+        function of(player, team) { return statsFor(scoped.filter(function (p) { return ids[p.id] === player; }), team); }
+        return [{ us: a, opp: b }].concat(pairs.map(function (pair) { return { us: of(pair[0], "me"), opp: of(pair[1], "opponent"), usName: T.DOUBLES_SHORT[pair[0]], oppName: T.DOUBLES_SHORT[pair[1]] }; }));
       }
-      var outA = sideStats("me", hitters, a), outB = sideStats("opponent", hitters, b);
+      /* value(side, team) returns [count, total], or one count for a count bar. */
+      function stackedRow(label, list, value, subtitle) {
+        var group = list.map(function (s) {
+          var us = value(s.us, a), opp = value(s.opp, b), count = !Array.isArray(us);
+          return { s: s, us: us, opp: opp, row: count ? splitRow(label, us, 0, opp, 0, true, subtitle) : splitRow(label, us[0], us[1], opp[0], opp[1], false, subtitle) };
+        });
+        var row = group[0].row;
+        group.slice(1).forEach(function (player) {
+          if (!Array.isArray(player.us)) {
+            var scale = Math.max(group[0].us, group[0].opp, 1);
+            [player.us, player.opp].forEach(function (n, i) { player.row.querySelectorAll(".pr-split-half i")[i].style.width = n / scale * 100 + "%"; });
+          }
+          var names = el("div", "pr-player-names"); names.append(el("span", "", player.s.usName), el("span", "", player.s.oppName));
+          var line = player.row.querySelector(".pr-split-line"); line.classList.add("pr-player-line"); row.append(names, line);
+        });
+        return row;
+      }
+      function missing(ids, counts) { return pairs.length ? scoped.filter(function (p) { return counts(p) && !ids[p.id]; }).length : 0; }
+      function note(n, text) { return n ? n + " " + text : ""; }
       if (categorized.length) {
         function wue(n, d) { return d > 0 ? (n / d).toFixed(1) + " : 1" : n > 0 ? "∞ : 1" : "—"; }
-        var wueRow = el("div", "pr-wue-row"), label = el("span", "", "Win : Unforced Err"), values = el("span", ""); label.append(el("small", "pr-muted", "aim for > 1.0")); values.append(el("span", "pr-me", wue(outA.myWinners, outA.myUnforcedErrors)), el("span", "pr-muted", " / "), el("span", "pr-opp", wue(outB.myWinners, outB.myUnforcedErrors))); wueRow.append(label, values);
+        var wueRow = el("div", "pr-wue-row"), label = el("span", "", "Win : Unforced Err"), values = el("span", "pr-wue-values"); label.append(el("small", "pr-muted", "aim for > 1.0"));
+        var outcomes = sides(hitters);
+        outcomes.forEach(function (s) { var line = el("span", ""); if (s.usName) line.append(el("span", "pr-muted", s.usName + " ")); line.append(el("span", "pr-me", wue(s.us.myWinners, s.us.myUnforcedErrors)), el("span", "pr-muted", " / "), el("span", "pr-opp", wue(s.opp.myWinners, s.opp.myUnforcedErrors))); if (s.oppName) line.append(el("span", "pr-muted", " " + s.oppName)); values.append(line); });
+        wueRow.append(label, values);
         comparisons("Outcome Breakdown", [wueRow,
-          splitRow("Winners", outA.myWinners, 0, outB.myWinners, 0, true), splitRow("Unforced Errors", outA.myUnforcedErrors, 0, outB.myUnforcedErrors, 0, true), splitRow("Forced Errors", outA.myForcedErrors, 0, outB.myForcedErrors, 0, true), splitRow("Double Faults", outA.myDoubleFaults, 0, outB.myDoubleFaults, 0, true),
-          ratioRow("Aggression Index", outA.myWinners, outA.myWinners + outA.myUnforcedErrors, outB.myWinners, outB.myWinners + outB.myUnforcedErrors, "W ÷ (W + UE)"), ratioRow("Own Errors %", outA.myDoubleFaults + outA.myUnforcedErrors, a.lostPoints, outB.myDoubleFaults + outB.myUnforcedErrors, b.lostPoints, chosen.me || chosen.opponent ? "of the team's lost points" : undefined)], sides,
-          note(missing(function (p, team) { var c = T.attributionChoices(p, p.outcome); return c.length && (c[0].indexOf("opponent") === 0) === (team === "opponent") && !hitters[p.id]; }), "outcomes without a player appear only in the team totals."));
+          stackedRow("Winners", outcomes, function (s) { return s.myWinners; }), stackedRow("Unforced Errors", outcomes, function (s) { return s.myUnforcedErrors; }), stackedRow("Forced Errors", outcomes, function (s) { return s.myForcedErrors; }), stackedRow("Double Faults", outcomes, function (s) { return s.myDoubleFaults; }),
+          stackedRow("Aggression Index", outcomes, function (s) { return [s.myWinners, s.myWinners + s.myUnforcedErrors]; }, "W ÷ (W + UE)"), stackedRow("Own Errors %", outcomes, function (s, team) { return [s.myDoubleFaults + s.myUnforcedErrors, team.lostPoints]; })], null,
+          note(missing(hitters, function (p) { return p.outcome !== "uncategorized"; }), "outcomes without a player are only in the team bars."));
       } else wrap.append(nativeSection("Outcome Breakdown", phone.note("Outcome tracking not collected for this match.")));
       if (categorized.length === scoped.length && scoped.length) {
-        var serveA = sideStats("me", servers, a), serveB = sideStats("opponent", servers, b);
-        var returnA = sideStats("me", receivers, a), returnB = sideStats("opponent", receivers, b);
-        comparisons("Serve", [ratioRow("1st Serve In", serveA.firstServeIn, serveA.firstServeTotal, serveB.firstServeIn, serveB.firstServeTotal), ratioRow("2nd Serve In", serveA.secondServeIn, serveA.secondServeTotal, serveB.secondServeIn, serveB.secondServeTotal), ratioRow("1st Serve Win", serveA.firstServeWins, serveA.firstServeIn, serveB.firstServeWins, serveB.firstServeIn), ratioRow("2nd Serve Win", serveA.secondServeWins, serveA.secondServeIn, serveB.secondServeWins, serveB.secondServeIn), ratioRow("DF Rate (2nd)", serveA.doubleFaults, serveA.secondServeTotal, serveB.doubleFaults, serveB.secondServeTotal)], sides,
-          note(missing(function (p, team) { return p.server === team && !servers[p.id]; }), "service points have no known server."));
-        comparisons("Return", [ratioRow("vs 1st Serve", returnA.returnWinsOnFirst, returnA.returnOppsOnFirst, returnB.returnWinsOnFirst, returnB.returnOppsOnFirst), ratioRow("vs 2nd Serve", returnA.returnWinsOnSecond, returnA.returnOppsOnSecond, returnB.returnWinsOnSecond, returnB.returnOppsOnSecond)], sides,
-          note(missing(function (p, team) { return p.server !== team && !receivers[p.id]; }), "return points have no known receiver."));
+        var serve = sides(servers), returns = sides(receivers);
+        function ratio(n, d) { return function (s) { return [s[n], s[d]]; }; }
+        comparisons("Serve", [stackedRow("1st Serve In", serve, ratio("firstServeIn", "firstServeTotal")), stackedRow("2nd Serve In", serve, ratio("secondServeIn", "secondServeTotal")), stackedRow("1st Serve Win", serve, ratio("firstServeWins", "firstServeIn")), stackedRow("2nd Serve Win", serve, ratio("secondServeWins", "secondServeIn")), stackedRow("DF Rate (2nd)", serve, ratio("doubleFaults", "secondServeTotal"))], null,
+          note(missing(servers, function () { return true; }), "service points have no known server."));
+        comparisons("Return", [stackedRow("vs 1st Serve", returns, ratio("returnWinsOnFirst", "returnOppsOnFirst")), stackedRow("vs 2nd Serve", returns, ratio("returnWinsOnSecond", "returnOppsOnSecond"))], null,
+          note(missing(receivers, function () { return true; }), "return points have no known receiver."));
       }
       comparisons("Break Points", [ratioRow("BPs Won (Returner)", a.breakPointWins, a.breakPointOpps, b.breakPointWins, b.breakPointOpps), ratioRow("BPs Saved (Server)", a.breakPointsFaced - a.breakPointsLost, a.breakPointsFaced, b.breakPointsFaced - b.breakPointsLost, b.breakPointsFaced)]);
       if (a.bigPointTotal > 0 && a.normalPointTotal > 0) comparisons("Pressure vs Normal", [ratioRow("Big Points", a.bigPointWins, a.bigPointTotal, b.bigPointWins, b.bigPointTotal), ratioRow("Normal Points", a.normalPointWins, a.normalPointTotal, b.normalPointWins, b.normalPointTotal)]);

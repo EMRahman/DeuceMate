@@ -28,9 +28,6 @@ struct MatchDetailView: View {
     var maxHRSetting = MaxHRSetting()
     @AppStorage("playerNTRP") private var playerNTRP: String = "3.0–3.5"
     @State private var tab: Tab = .stats
-    /// Doubles: narrows one side of the outcome, serve and return bars.
-    @State private var usStatsPlayer: DoublesServer?
-    @State private var opponentStatsPlayer: DoublesServer?
     @State private var setFilter: SetFilter = .all
     @State private var exportSummary: String = ""
     @State private var exportFull: String = ""
@@ -340,96 +337,125 @@ struct MatchDetailView: View {
         )
     }
 
-    /// The summaries behind the outcome, serve and return bars. With no doubles
-    /// player picked for a side, that side is the whole team's.
-    private struct PlayerSplit {
-        var canFilter = false
-        /// Picked players, for the section headers. Nil when both sides are teams.
-        var players: (us: DoublesServer?, opponent: DoublesServer?)?
-        var outcomesUs, outcomesOpponent: MatchStatsSummary
-        var serveUs, serveOpponent: MatchStatsSummary
-        var returnUs, returnOpponent: MatchStatsSummary
+    /// What one bar compares: the two teams, or one player from each.
+    private struct BarSides {
+        let us, opponent: MatchStatsSummary
+        var usName = "", opponentName = ""
+    }
+
+    /// The bars under each outcome, serve and return stat: the teams first, then
+    /// in doubles Me against S1 and Partner against S2.
+    private struct DoublesSplit {
+        var outcomes, serve, returns: [BarSides]
         var unassignedOutcomes = 0
         var unknownServers = 0
         var unknownReceivers = 0
     }
 
-    private var playerSplit: PlayerSplit {
-        let us = meSummary, opponent = oppSummary
-        var split = PlayerSplit(outcomesUs: us, outcomesOpponent: opponent,
-                                serveUs: us, serveOpponent: opponent,
-                                returnUs: us, returnOpponent: opponent)
+    private var doublesSplit: DoublesSplit {
+        let team = BarSides(us: meSummary, opponent: oppSummary)
+        var split = DoublesSplit(outcomes: [team], serve: [team], returns: [team])
         let players = DoublesPlayerPoints(record: record)
-        split.canFilter = !players.hitters.isEmpty || !players.servers.isEmpty
-        guard split.canFilter, usStatsPlayer != nil || opponentStatsPlayer != nil else { return split }
-        split.players = (usStatsPlayer, opponentStatsPlayer)
+        guard !players.hitters.isEmpty || !players.servers.isEmpty else { return split }
 
         let points = filteredStats
-        for (player, team) in [(usStatsPlayer, Player.me), (opponentStatsPlayer, Player.opponent)] {
-            guard let player else { continue }
-            func summary(_ ids: [PointStat.ID: DoublesServer]) -> MatchStatsSummary {
-                MatchStatsSummary(stats: points.filter { ids[$0.id] == player }, focal: team)
+        for (us, opponent) in [(DoublesServer.me, DoublesServer.opponentS1),
+                               (DoublesServer.partner, DoublesServer.opponentS2)] {
+            func sides(_ ids: [PointStat.ID: DoublesServer]) -> BarSides {
+                BarSides(
+                    us: MatchStatsSummary(stats: points.filter { ids[$0.id] == us }, focal: .me),
+                    opponent: MatchStatsSummary(stats: points.filter { ids[$0.id] == opponent }, focal: .opponent),
+                    usName: us.displayName, opponentName: opponent.displayName
+                )
             }
-            if team == .me {
-                split.outcomesUs = summary(players.hitters)
-                split.serveUs = summary(players.servers)
-                split.returnUs = summary(players.receivers)
-            } else {
-                split.outcomesOpponent = summary(players.hitters)
-                split.serveOpponent = summary(players.servers)
-                split.returnOpponent = summary(players.receivers)
-            }
-            split.unassignedOutcomes += points.filter {
-                $0.outcome.attributedTeam(server: $0.server, winner: $0.winner) == team
-                    && players.hitters[$0.id] == nil
-            }.count
-            split.unknownServers += points.filter { $0.server == team && players.servers[$0.id] == nil }.count
-            split.unknownReceivers += points.filter { $0.server != team && players.receivers[$0.id] == nil }.count
+            split.outcomes.append(sides(players.hitters))
+            split.serve.append(sides(players.servers))
+            split.returns.append(sides(players.receivers))
         }
+        split.unassignedOutcomes = points.filter {
+            $0.outcome != .uncategorized && players.hitters[$0.id] == nil
+        }.count
+        split.unknownServers = points.filter { players.servers[$0.id] == nil }.count
+        split.unknownReceivers = points.filter { players.receivers[$0.id] == nil }.count
         return split
     }
 
-    /// Us on the left and Opponent on the right, like the bars they narrow.
-    private var statsPlayerPicker: some View {
-        HStack(spacing: 6) {
-            playerChip(.me, selection: $usStatsPlayer, color: meColor)
-            playerChip(.partner, selection: $usStatsPlayer, color: meColor)
-            Spacer(minLength: 4)
-            Text("Players")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 4)
-            playerChip(.opponentS1, selection: $opponentStatsPlayer, color: oppColor)
-            playerChip(.opponentS2, selection: $opponentStatsPlayer, color: oppColor)
+    /// `value` reads a side's count and total; its second argument is that
+    /// side's whole team.
+    private func ratioRow(
+        _ label: String, subtitle: String? = nil, _ bars: [BarSides],
+        value: @escaping (MatchStatsSummary, MatchStatsSummary) -> (Int, Int)
+    ) -> some View {
+        VStack(spacing: 3) {
+            if let team = bars.first {
+                let us = value(team.us, team.us), opponent = value(team.opponent, team.opponent)
+                comparisonRow(label, subtitle: subtitle,
+                              meNum: us.0, meDen: us.1, oppNum: opponent.0, oppDen: opponent.1)
+                ForEach(bars.dropFirst(), id: \.usName) { player in
+                    let mine = value(player.us, team.us), theirs = value(player.opponent, team.opponent)
+                    let left = RatioDisplay(numerator: mine.0, denominator: mine.1)
+                    let right = RatioDisplay(numerator: theirs.0, denominator: theirs.1)
+                    playerBar(player, leftText: left.percentText, rightText: right.percentText,
+                              leftFrac: left.fraction, rightFrac: right.fraction,
+                              leftLabel: left.countText, rightLabel: right.countText)
+                }
+            }
         }
     }
 
-    /// Tapping the selected player again goes back to the whole team.
-    private func playerChip(
-        _ player: DoublesServer, selection: Binding<DoublesServer?>, color: Color
+    private func countRow(
+        _ label: String, _ bars: [BarSides], value: @escaping (MatchStatsSummary) -> Int
     ) -> some View {
-        let isOn = selection.wrappedValue == player
-        return Button {
-            selection.wrappedValue = isOn ? nil : player
-        } label: {
-            Text(player.displayName)
-                .font(.caption.weight(.semibold))
-                .lineLimit(1)
-                .foregroundStyle(isOn ? color : .secondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Capsule().fill(isOn ? color.opacity(0.15) : Color(.systemFill)))
-                .overlay(Capsule().strokeBorder(isOn ? color.opacity(0.45) : Color.clear, lineWidth: 1))
+        VStack(spacing: 3) {
+            if let team = bars.first {
+                let us = value(team.us), opponent = value(team.opponent)
+                // Player bars share the team's scale, so lengths compare.
+                let scale = Double(max(us, opponent, 1))
+                countComparisonRow(label, meCount: us, oppCount: opponent)
+                ForEach(bars.dropFirst(), id: \.usName) { player in
+                    let mine = value(player.us), theirs = value(player.opponent)
+                    playerBar(player, leftText: "\(mine)", rightText: "\(theirs)",
+                              leftFrac: Double(mine) / scale, rightFrac: Double(theirs) / scale)
+                }
+            }
         }
-        .buttonStyle(.borderless)
-        .accessibilityLabel(player.playerLabel)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func playerBar(
+        _ player: BarSides, leftText: String, rightText: String,
+        leftFrac: Double, rightFrac: Double,
+        leftLabel: String? = nil, rightLabel: String? = nil
+    ) -> some View {
+        VStack(spacing: 1) {
+            HStack {
+                Text(player.usName)
+                Spacer()
+                Text(player.opponentName)
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 48)
+            HStack(spacing: 4) {
+                Text(leftText)
+                    .foregroundStyle(meColor)
+                    .frame(width: 44, alignment: .trailing)
+                splitBar(meFrac: leftFrac, oppFrac: rightFrac, meLabel: leftLabel, oppLabel: rightLabel)
+                Text(rightText)
+                    .foregroundStyle(oppColor)
+                    .frame(width: 44, alignment: .leading)
+            }
+            .font(.caption.monospacedDigit())
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(player.usName) \(leftText), \(player.opponentName) \(rightText)")
     }
 
     @ViewBuilder
     private func playerNote(_ count: Int, _ text: String) -> some View {
         if count > 0 {
             Text("\(count) \(text)")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -718,41 +744,23 @@ struct MatchDetailView: View {
                     filteredStats: filteredStats
                 )
 
-                let split = playerSplit
-
-                if hasAnyOutcomeData && split.canFilter {
-                    Section {
-                        statsPlayerPicker
-                    }
-                }
+                let split = doublesSplit
 
                 if hasAnyOutcomeData {
-                    Section {
-                        wueRatioRow(split.outcomesUs, split.outcomesOpponent)
-                        countComparisonRow("Winners",
-                            meCount: split.outcomesUs.myWinners,       oppCount: split.outcomesOpponent.myWinners)
-                        countComparisonRow("Unforced Errors",
-                            meCount: split.outcomesUs.myUnforcedErrors, oppCount: split.outcomesOpponent.myUnforcedErrors)
-                        countComparisonRow("Forced Errors",
-                            meCount: split.outcomesUs.myForcedErrors,   oppCount: split.outcomesOpponent.myForcedErrors)
-                        countComparisonRow("Double Faults",
-                            meCount: split.outcomesUs.myDoubleFaults,   oppCount: split.outcomesOpponent.myDoubleFaults)
-                        comparisonRow("Aggression Index",
-                            subtitle: "W ÷ (W + UE)",
-                            meNum: split.outcomesUs.myWinners,
-                                   meDen: split.outcomesUs.myWinners + split.outcomesUs.myUnforcedErrors,
-                            oppNum: split.outcomesOpponent.myWinners,
-                                   oppDen: split.outcomesOpponent.myWinners + split.outcomesOpponent.myUnforcedErrors)
-                        comparisonRow("Own Errors %",
-                            subtitle: split.players == nil ? nil : "of the team's lost points",
-                            meNum: split.outcomesUs.myDoubleFaults + split.outcomesUs.myUnforcedErrors,
-                                   meDen: meSummary.lostPoints,
-                            oppNum: split.outcomesOpponent.myDoubleFaults + split.outcomesOpponent.myUnforcedErrors,
-                                   oppDen: oppSummary.lostPoints)
-                    } header: {
-                        comparisonSectionHeader("Outcome Breakdown", players: split.players)
-                    } footer: {
-                        playerNote(split.unassignedOutcomes, "outcomes without a player appear only in the team totals.")
+                    Section(header: comparisonSectionHeader("Outcome Breakdown")) {
+                        wueRatioRow(split)
+                        countRow("Winners", split.outcomes) { $0.myWinners }
+                        countRow("Unforced Errors", split.outcomes) { $0.myUnforcedErrors }
+                        countRow("Forced Errors", split.outcomes) { $0.myForcedErrors }
+                        countRow("Double Faults", split.outcomes) { $0.myDoubleFaults }
+                        ratioRow("Aggression Index", subtitle: "W ÷ (W + UE)", split.outcomes) { side, _ in
+                            (side.myWinners, side.myWinners + side.myUnforcedErrors)
+                        }
+                        // A player's errors are counted against the team's lost points.
+                        ratioRow("Own Errors %", split.outcomes) { side, team in
+                            (side.myDoubleFaults + side.myUnforcedErrors, team.lostPoints)
+                        }
+                        playerNote(split.unassignedOutcomes, "outcomes without a player are only in the team bars.")
                     }
                 } else {
                     Section("Outcome Breakdown") {
@@ -763,38 +771,32 @@ struct MatchDetailView: View {
                 }
 
                 if hasOutcomeData {
-                    Section {
-                        comparisonRow("1st Serve In",
-                            meNum: split.serveUs.firstServeIn,    meDen: split.serveUs.firstServeTotal,
-                            oppNum: split.serveOpponent.firstServeIn,  oppDen: split.serveOpponent.firstServeTotal)
-                        comparisonRow("2nd Serve In",
-                            meNum: split.serveUs.secondServeIn,    meDen: split.serveUs.secondServeTotal,
-                            oppNum: split.serveOpponent.secondServeIn,  oppDen: split.serveOpponent.secondServeTotal)
-                        comparisonRow("1st Serve Win",
-                            meNum: split.serveUs.firstServeWins,   meDen: split.serveUs.firstServeIn,
-                            oppNum: split.serveOpponent.firstServeWins, oppDen: split.serveOpponent.firstServeIn)
-                        comparisonRow("2nd Serve Win",
-                            meNum: split.serveUs.secondServeWins,   meDen: split.serveUs.secondServeIn,
-                            oppNum: split.serveOpponent.secondServeWins, oppDen: split.serveOpponent.secondServeIn)
-                        comparisonRow("DF Rate (2nd)",
-                            meNum: split.serveUs.doubleFaults,    meDen: split.serveUs.secondServeTotal,
-                            oppNum: split.serveOpponent.doubleFaults,  oppDen: split.serveOpponent.secondServeTotal)
-                    } header: {
-                        comparisonSectionHeader("Serve", players: split.players)
-                    } footer: {
+                    Section(header: comparisonSectionHeader("Serve")) {
+                        ratioRow("1st Serve In", split.serve) { side, _ in
+                            (side.firstServeIn, side.firstServeTotal)
+                        }
+                        ratioRow("2nd Serve In", split.serve) { side, _ in
+                            (side.secondServeIn, side.secondServeTotal)
+                        }
+                        ratioRow("1st Serve Win", split.serve) { side, _ in
+                            (side.firstServeWins, side.firstServeIn)
+                        }
+                        ratioRow("2nd Serve Win", split.serve) { side, _ in
+                            (side.secondServeWins, side.secondServeIn)
+                        }
+                        ratioRow("DF Rate (2nd)", split.serve) { side, _ in
+                            (side.doubleFaults, side.secondServeTotal)
+                        }
                         playerNote(split.unknownServers, "service points have no known server.")
                     }
 
-                    Section {
-                        comparisonRow("vs 1st Serve",
-                            meNum: split.returnUs.returnWinsOnFirst,    meDen: split.returnUs.returnOppsOnFirst,
-                            oppNum: split.returnOpponent.returnWinsOnFirst,  oppDen: split.returnOpponent.returnOppsOnFirst)
-                        comparisonRow("vs 2nd Serve",
-                            meNum: split.returnUs.returnWinsOnSecond,   meDen: split.returnUs.returnOppsOnSecond,
-                            oppNum: split.returnOpponent.returnWinsOnSecond, oppDen: split.returnOpponent.returnOppsOnSecond)
-                    } header: {
-                        comparisonSectionHeader("Return", players: split.players)
-                    } footer: {
+                    Section(header: comparisonSectionHeader("Return")) {
+                        ratioRow("vs 1st Serve", split.returns) { side, _ in
+                            (side.returnWinsOnFirst, side.returnOppsOnFirst)
+                        }
+                        ratioRow("vs 2nd Serve", split.returns) { side, _ in
+                            (side.returnWinsOnSecond, side.returnOppsOnSecond)
+                        }
                         playerNote(split.unknownReceivers, "return points have no known receiver.")
                     }
                 }
@@ -1417,7 +1419,7 @@ struct MatchDetailView: View {
     }
 
     @ViewBuilder
-    private func wueRatioRow(_ us: MatchStatsSummary, _ opponent: MatchStatsSummary) -> some View {
+    private func wueRatioRow(_ split: DoublesSplit) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Win : Unforced Err")
@@ -1427,26 +1429,36 @@ struct MatchDetailView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            HStack(spacing: 4) {
-                Text(us.wueRatio.formatted)
-                    .foregroundStyle(meColor)
-                Text("/")
-                    .foregroundStyle(.secondary)
-                Text(opponent.wueRatio.formatted)
-                    .foregroundStyle(oppColor)
+            VStack(alignment: .trailing, spacing: 2) {
+                ForEach(split.outcomes, id: \.usName) { sides in
+                    HStack(spacing: 4) {
+                        if !sides.usName.isEmpty {
+                            Text(sides.usName)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(sides.us.wueRatio.formatted)
+                            .foregroundStyle(meColor)
+                        Text("/")
+                            .foregroundStyle(.secondary)
+                        Text(sides.opponent.wueRatio.formatted)
+                            .foregroundStyle(oppColor)
+                        if !sides.opponentName.isEmpty {
+                            Text(sides.opponentName)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .font(sides.usName.isEmpty ? .body.monospacedDigit() : .caption.monospacedDigit())
+                }
             }
-            .font(.body.monospacedDigit())
         }
     }
 
     // MARK: - Comparison primitives
 
     @ViewBuilder
-    private func comparisonSectionHeader(
-        _ title: String, players: (us: DoublesServer?, opponent: DoublesServer?)? = nil
-    ) -> some View {
+    private func comparisonSectionHeader(_ title: String) -> some View {
         HStack {
-            Text(players?.us?.displayName ?? focalStatsLabel)
+            Text(focalStatsLabel)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(meColor)
                 .padding(.horizontal, 8)
@@ -1458,7 +1470,7 @@ struct MatchDetailView: View {
                 .foregroundStyle(.secondary)
                 .textCase(nil)
             Spacer()
-            Text(players?.opponent?.displayName ?? opponentStatsLabel)
+            Text(opponentStatsLabel)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(oppColor)
                 .padding(.horizontal, 8)

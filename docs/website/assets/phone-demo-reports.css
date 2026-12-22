@@ -618,9 +618,6 @@
 .phone-device-dialog .gp-preview { width:100%; box-sizing:border-box; min-height:420px; padding:12px; border:0; border-radius:12px; background:var(--sheet-card); color:var(--sheet-text); font:12px/1.4 ui-monospace,monospace; resize:none; }
 .phone-row-caption .phone-row-format { font-size:inherit; }
 .pr-doubles .pr-pill-side,.phone-graph-dialog .pr-doubles .pr-pill-side { flex:0 0 62px; }
-.pr-player-picker{display:flex;align-items:center;gap:6px;padding:4px 2px}
-.pr-player-picker>span{flex:1;text-align:center;font-size:11px}
-.pr-player-chip{border:1px solid transparent;border-radius:999px;background:rgba(128,128,132,.2);color:inherit;padding:6px 10px;font:600 12px/1.2 inherit;font-family:inherit;cursor:pointer}
-.pr-player-chip[aria-pressed=true]{border-color:currentColor}
-.pr-player-chip.me[aria-pressed=true]{color:var(--phone-me,#72d5a0)}
-.pr-player-chip.opponent[aria-pressed=true]{color:var(--phone-opp,#e08a85)}
+.pr-player-names{display:flex;justify-content:space-between;padding:3px 44px 1px;font-size:10px;opacity:.65}
+.pr-split-line.pr-player-line{font-size:.85em}
+.pr-wue-values{display:flex;flex-direction:column;align-items:flex-end}

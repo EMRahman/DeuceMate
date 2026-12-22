@@ -92,16 +92,13 @@ async function testDoublesOutcomePills(browser) {
     });
     await c.root.locator(`[data-match-id="${expected.id}"] .phone-match-row`).click();
     check((await c.root.locator('.pr-legend-opp').first().textContent()) === 'Opponent', 'the graph legend must say Opponent');
-    const stats = c.root.getByRole('group', {name: 'Players', exact: true});
     check(await c.root.getByText('Outcomes by Player').count() === 0, 'the separate per-player list must be gone');
-    const winners = () => c.root.locator('[data-stat="Winners"] .pr-split-value').allTextContents();
-    await click(stats, 'Partner');
-    await click(stats, 'Opponent S1');
-    check((await winners()).join() === `${expected.partner},${expected.s1}`, 'the stat bars must follow the picked players');
-    if (process.env.QA_SCREENSHOT) { await stats.scrollIntoViewIfNeeded(); await c.root.locator('.phone-frame').screenshot({path: process.env.QA_SCREENSHOT.replace('.png', '-stats.png')}); }
-    await click(stats, 'Partner');
-    check((await winners()).join() === `${expected.allUs},${expected.s1}`, 'tapping a picked player returns to the team');
-    await click(stats, 'Opponent S1');
+    const winners = c.root.locator('[data-stat="Winners"]');
+    check(await winners.locator('.pr-split-bar').count() === 3, 'doubles needs a team bar and two player bars');
+    check((await winners.locator('.pr-player-names').allTextContents()).join() === 'MeS1,PartnerS2', 'the player bars pair Me with S1 and Partner with S2');
+    const values = await winners.locator('.pr-split-value').allTextContents();
+    check(values[2] + ',' + values[4] === `${expected.allUs - expected.partner},${expected.partner}` && values[3] === String(expected.s1), 'player bars must show their own winners, got ' + values);
+    if (process.env.QA_SCREENSHOT) { await winners.scrollIntoViewIfNeeded(); await c.root.locator('.phone-frame').screenshot({path: process.env.QA_SCREENSHOT.replace('.png', '-stats.png')}); }
     await c.root.getByRole('button', {name: 'Expand graph', exact: true}).click();
     const controls = c.root.locator('.pr-graph-controls');
     const players = controls.getByRole('group', {name: 'Players', exact: true});
@@ -116,7 +113,7 @@ async function testDoublesOutcomePills(browser) {
     check(await marks.count() === expected.partner, 'our W pill must not mark opponents');
     check((await controls.locator('button', {hasText: /^W /}).allTextContents()).join() === `W ${expected.partner},W ${expected.s1}`, 'figures must follow the player pills');
     if (process.env.QA_SCREENSHOT) await c.root.locator('.phone-frame').screenshot({path: process.env.QA_SCREENSHOT.replace('.png', '-graph.png')});
-    pass('doubles reports show Us / Opponent and one player filter');
+    pass('doubles reports show team and player bars, and one graph player filter');
   } finally { await close(c); }
 }
 
