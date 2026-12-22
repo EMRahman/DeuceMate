@@ -1199,14 +1199,9 @@ struct MatchDetailView: View {
             if breakdown.hasAssignedOutcomes {
                 Picker("Player", selection: $doublesStatsPlayer) {
                     ForEach(DoublesServer.allCases, id: \.self) { player in
-                        Text(player.displayName)
-                            .accessibilityLabel(player.playerLabel)
-                            .tag(player)
+                        Text(player.playerLabel).tag(player)
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .accessibilityIdentifier("doubles-outcome-player")
                 ForEach(DoublesOutcomeBreakdown.outcomes) { outcome in
                     statRow(DoublesOutcomeBreakdown.label(for: outcome),
                             breakdown.count(outcome, for: doublesStatsPlayer).formatted())

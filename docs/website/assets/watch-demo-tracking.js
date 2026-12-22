@@ -64,7 +64,7 @@
   }
 
   var DOUBLES_PLAYERS = { me: "Me", partner: "Partner", opponentS1: "Opponent S1", opponentS2: "Opponent S2" };
-  var DOUBLES_TABS = [["me", "Me"], ["partner", "Partner"], ["opponentS1", "S1"], ["opponentS2", "S2"]];
+  var DOUBLES_SHORT = { me: "Me", partner: "Partner", opponentS1: "S1", opponentS2: "S2" };
   var DOUBLES_OUTCOMES = { doubleFault: "Double faults", winner: "Winners", forcedError: "Forced errors", unforcedError: "Unforced errors" };
 
   function attributionChoices(point, outcome) {
@@ -297,7 +297,7 @@
       OUTCOME_LABELS: OUTCOME_LABELS,
       DOUBLES_PLAYERS: DOUBLES_PLAYERS,
       DOUBLES_OUTCOMES: DOUBLES_OUTCOMES,
-      DOUBLES_TABS: DOUBLES_TABS,
+      DOUBLES_SHORT: DOUBLES_SHORT,
       attributionChoices: attributionChoices,
       knownOutcomePlayer: knownOutcomePlayer,
       sideLabel: sideLabel,

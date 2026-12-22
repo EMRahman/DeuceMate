@@ -349,9 +349,8 @@ with tracking off still contribute to the score graph, but never to serve pills
 or serve markers; the current tracking setting does not change older match data.
 
 In doubles, the sides are **Us** and **Opponent**. When players were recorded,
-tabs above the outcome filters switch between **All** and one player (**Me**,
-**Partner**, **S1**, **S2**). The **Outcomes by Player** stats use the same
-player tabs.
+**Me**, **Partner**, **S1** and **S2** each have their own outcome pills under
+their team's, so you can mark any mix of players on the graph.
 
 An interactive timeline view on iPhone plots cumulative points for both players across the whole match, with the following overlays and controls:
 

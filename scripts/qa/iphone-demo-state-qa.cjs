@@ -75,9 +75,8 @@ async function testDoublesReceiverAskedOnce(browser) {
   } finally { await close(c); }
 }
 
-// Doubles reports: Us / Opponent labels, and player tabs in the graph filters
-// and in Outcomes by Player.
-async function testDoublesOutcomeTabs(browser) {
+// Doubles reports: Us / Opponent labels, and outcome pills for each player.
+async function testDoublesOutcomePills(browser) {
   const c = await fresh(browser);
   try {
     const expected = await c.page.evaluate(() => {
@@ -93,22 +92,17 @@ async function testDoublesOutcomeTabs(browser) {
     });
     await c.root.locator(`[data-match-id="${expected.id}"] .phone-match-row`).click();
     check((await c.root.locator('.pr-legend-opp').first().textContent()) === 'Opponent', 'the graph legend must say Opponent');
-    const byPlayer = c.root.getByRole('group', {name: 'Player', exact: true});
-    check((await byPlayer.getByRole('button').allTextContents()).join() === 'Me,Partner,S1,S2', 'Outcomes by Player needs four tabs');
-    await click(byPlayer, 'S1');
-    check((await c.root.locator('.pr-doubles-outcomes').innerText()).replace(/\s+/g, ' ').includes('Winners ' + expected.s1), 'the S1 tab must show S1 winners');
-    if (process.env.QA_SCREENSHOT) {
-      await byPlayer.scrollIntoViewIfNeeded();
-      await c.root.locator('.phone-frame').screenshot({path: process.env.QA_SCREENSHOT.replace('.png', '-report.png')});
-    }
     await c.root.getByRole('button', {name: 'Expand graph', exact: true}).click();
     const controls = c.root.locator('.pr-graph-controls');
-    check((await controls.locator('.pr-pill-side').allTextContents()).slice(0, 2).join() === 'Us,Opponent', 'the graph filters must say Us and Opponent');
-    await click(controls.getByRole('group', {name: 'Outcome player', exact: true}), 'Partner');
-    check((await controls.locator('.pr-pill-side').first().textContent()) === 'Partner', 'a player tab must show that player');
-    await click(controls, 'W ' + expected.partner);
+    check((await controls.locator('.pr-pill-side').allTextContents()).slice(0, 6).join() === 'Us,Me,Partner,Opponent,S1,S2', 'each player needs outcome pills under their team');
+    const marks = c.root.locator('.pr-expanded-stage [aria-label*="Winner"]');
+    check(await marks.count() === 0, 'no marks before a pill is chosen');
+    await click(controls.getByRole('group', {name: 'Partner', exact: true}), 'W ' + expected.partner);
+    check(await marks.count() === expected.partner, 'the Partner pill must mark only their winners');
+    await click(controls.getByRole('group', {name: 'Opponent S1', exact: true}), 'W ' + expected.s1);
+    check(await marks.count() === expected.partner + expected.s1, 'pills for two players must combine');
     if (process.env.QA_SCREENSHOT) await c.root.locator('.phone-frame').screenshot({path: process.env.QA_SCREENSHOT.replace('.png', '-graph.png')});
-    pass('doubles reports show Us / Opponent and player outcome tabs');
+    pass('doubles reports show Us / Opponent and player outcome pills');
   } finally { await close(c); }
 }
 
@@ -953,7 +947,7 @@ async function main() {
     await testImportedMatchClearsDeletionTombstone(browser);
     await testWatchPromptsAnsweredFromPhone(browser);
     await testDoublesReceiverAskedOnce(browser);
-    await testDoublesOutcomeTabs(browser);
+    await testDoublesOutcomePills(browser);
     pass("all state scenarios passed");
   } finally { await browser.close(); }
 }

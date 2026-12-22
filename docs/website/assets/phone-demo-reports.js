@@ -94,8 +94,8 @@
     if (key === "unforcedError" || key === "forcedError" || key === "doubleFault") return p.winner !== focal && p.outcome === key;
     return false;
   }
-  /* Doubles: one player's outcomes, or both teams when no tab is chosen. */
-  function playerMatch(state, p) { return !state.outcomePlayer || p.doublesOutcomePlayer === state.outcomePlayer; }
+  /* Doubles: whether this point's own player pill is on. */
+  function playerPicked(state, p, key) { return ((state.outcomesPlayer || {})[p.doublesOutcomePlayer] || []).indexOf(key) >= 0; }
   function gameScoreLabel(p) {
     var g = p.gameScoreAtStart;
     if (!g) return "";
@@ -235,7 +235,7 @@
     poly(me,"var(--phone-me, #72d5a0)",true);poly(opp,"var(--phone-opp, #e08a85)",true);
     var selectedLocal=state.selected-offset;if(selectedLocal>=0&&selectedLocal<points.length){var selectedRule=document.createElementNS(ns,"line"),selectedX=coords[selectedLocal].x;selectedRule.setAttribute("x1",selectedX);selectedRule.setAttribute("x2",selectedX);selectedRule.setAttribute("y1",top);selectedRule.setAttribute("y2",bottom);selectedRule.setAttribute("stroke","#8d9690");selectedRule.setAttribute("stroke-dasharray","3 3");svg.appendChild(selectedRule);}
     coords.forEach(function(v){var p=v.p,marks=[];
-      OUTCOMES.forEach(function(k){if(state.outcomesMe.indexOf(k)>=0&&playerMatch(state,p)&&outcomeMatch(p,"me",k))marks.push({family:"outcome",category:k,y:v.ym,color:({winner:"#FFCC00",forcedError:"#AF52DE",unforcedError:"#FF3B30",doubleFault:"#FF9500"})[k],label:"Me "+labelOutcome(k)});if(state.outcomesOpp.indexOf(k)>=0&&playerMatch(state,p)&&outcomeMatch(p,"opponent",k))marks.push({family:"outcome",category:k,y:v.yo,color:({winner:"#FFCC00",forcedError:"#AF52DE",unforcedError:"#FF3B30",doubleFault:"#FF9500"})[k],label:"Opp "+labelOutcome(k)});});
+      OUTCOMES.forEach(function(k){if((state.outcomesMe.indexOf(k)>=0||playerPicked(state,p,k))&&outcomeMatch(p,"me",k))marks.push({family:"outcome",category:k,y:v.ym,color:({winner:"#FFCC00",forcedError:"#AF52DE",unforcedError:"#FF3B30",doubleFault:"#FF9500"})[k],label:"Me "+labelOutcome(k)});if((state.outcomesOpp.indexOf(k)>=0||playerPicked(state,p,k))&&outcomeMatch(p,"opponent",k))marks.push({family:"outcome",category:k,y:v.yo,color:({winner:"#FFCC00",forcedError:"#AF52DE",unforcedError:"#FF3B30",doubleFault:"#FF9500"})[k],label:"Opp "+labelOutcome(k)});});
       SERVING.forEach(function(k){if(state.serveMe.indexOf(k)>=0&&servingMatch(p,"me",k))marks.push({family:"serving",category:k,y:v.ym,color:({firstServe:"#30B0C7",secondServe:"#5856D6",doubleFault:"#FF9500",ace:"#FFCC00",serveForcedError:"#AF52DE"})[k],label:"Me "+k});if(state.serveOpp.indexOf(k)>=0&&servingMatch(p,"opponent",k))marks.push({family:"serving",category:k,y:v.yo,color:({firstServe:"#30B0C7",secondServe:"#5856D6",doubleFault:"#FF9500",ace:"#FFCC00",serveForcedError:"#AF52DE"})[k],label:"Opp "+k});});
       if(p.endingShot&&p.winner==="me"&&state.shotsWon.indexOf(p.endingShot)>=0)marks.push({family:"shot",category:p.endingShot,y:v.ym,color:SHOT_COLORS[p.endingShot],label:"Won @ "+labelShot(p.endingShot)});
       if(p.endingShot&&p.winner==="opponent"&&state.shotsLost.indexOf(p.endingShot)>=0)marks.push({family:"shot",category:p.endingShot,y:v.yo,color:SHOT_COLORS[p.endingShot],label:"Lost @ "+labelShot(p.endingShot)});
@@ -364,7 +364,7 @@
     var tabbar = el("div", "pr-tabs"), statsTab = phone.button("Stats", null, "pr-tab active"), pointsTab = phone.button("Points", null, "pr-tab"); tabbar.appendChild(statsTab); tabbar.appendChild(pointsTab); if (pts.length) scroll.appendChild(tabbar);
     var content = el("div", "pr-content"); scroll.appendChild(content);
     var state = detailStates.get(record.id) || { tab: "stats", set: "all", selected: -1, showHR: false, showSteps: false, hrMode: "snapshot", stepsMode: "cumulative", outcomesMe: [], outcomesOpp: [], serveMe: [], serveOpp: [], shotsWon: [], shotsLost: [] };
-    if (record.matchType !== "doubles") state.outcomePlayer = null;
+    if (record.matchType !== "doubles") state.outcomesPlayer = {};
     if(!state.hrMode)state.hrMode="snapshot";if(!state.stepsMode)state.stepsMode="cumulative";state.totalSteps=Number(record.steps||0);state.resumeEvents=record.resumeEvents||[];
     detailStates.set(record.id, state);
     statsTab.classList.toggle("active", state.tab === "stats"); pointsTab.classList.toggle("active", state.tab === "points");
@@ -393,7 +393,7 @@
       function chip(text,color){var badge=el("span","pr-inspector-badge",text);badge.style.setProperty("--chip-color",color);chips.append(badge);}
       ["me","opponent"].forEach(function(focal){
         var mine=focal==="me",prefix=window.DeuceMateTracking.possessiveSideLabel(record.matchType,focal)+" ";
-        (mine?state.outcomesMe:state.outcomesOpp).forEach(function(k){if(playerMatch(state,p)&&outcomeMatch(p,focal,k))chip((state.outcomePlayer?tabName(state.outcomePlayer)+" ":prefix)+({winner:"W",forcedError:"FE",unforcedError:"UE",doubleFault:"DF"})[k],({winner:"#FFCC00",forcedError:"#AF52DE",unforcedError:"#FF3B30",doubleFault:"#FF9500"})[k]);});
+        OUTCOMES.forEach(function(k){var picked=playerPicked(state,p,k);if((picked||(mine?state.outcomesMe:state.outcomesOpp).indexOf(k)>=0)&&outcomeMatch(p,focal,k))chip((picked?playerName(p.doublesOutcomePlayer)+" ":prefix)+({winner:"W",forcedError:"FE",unforcedError:"UE",doubleFault:"DF"})[k],({winner:"#FFCC00",forcedError:"#AF52DE",unforcedError:"#FF3B30",doubleFault:"#FF9500"})[k]);});
         (mine?state.serveMe:state.serveOpp).forEach(function(k){if(servingMatch(p,focal,k))chip(prefix+({firstServe:"1st Serve",secondServe:"2nd Serve",doubleFault:"DF",ace:"Ace",serveForcedError:"Serve FE"})[k],({firstServe:"#30B0C7",secondServe:"#5856D6",doubleFault:"#FF9500",ace:"#FFCC00",serveForcedError:"#AF52DE"})[k]);});
       });
       if(p.endingShot&&(p.winner==="me"?state.shotsWon:state.shotsLost).indexOf(p.endingShot)>=0)chip((p.winner==="me"?"Won @ ":"Lost @ ")+({serve:"Serve",return:"Return",servePlusOne:"S+1",rally:"Rally"})[p.endingShot],SHOT_COLORS[p.endingShot]);
@@ -405,28 +405,33 @@
       info.appendChild(el("span","",context.join(" · ")));
       parent.appendChild(info);
     }
-    function tabName(player) { return window.DeuceMateTracking.DOUBLES_TABS.find(function (t) { return t[0] === player; })[1]; }
+    function playerName(player) { return window.DeuceMateTracking.DOUBLES_SHORT[player]; }
     function graphControls(onChange) {
       var controls=el("div","pr-graph-controls"+(record.matchType==="doubles"?" pr-doubles":""));
       if(pts.some(function(p){return p.outcome!=="uncategorized";})){
         controls.appendChild(el("h4","pr-graph-control-title","Outcomes"));
-        var T = window.DeuceMateTracking, player = state.outcomePlayer;
-        if (record.matchType === "doubles" && Object.keys(T.doublesOutcomeBreakdown(pts).counts).length) {
-          controls.append(phone.segment("Outcome player", player || "all", [["all", "All"]].concat(T.DOUBLES_TABS), function (value) { state.outcomePlayer = value === "all" ? null : value; onChange(); }));
-        }
+        var T = window.DeuceMateTracking, picks = state.outcomesPlayer || (state.outcomesPlayer = {});
+        var hasPlayers = record.matchType === "doubles" && Object.keys(T.doublesOutcomeBreakdown(pts).counts).length > 0;
+        var playerSelected = Object.values(picks).some(function (keys) { return keys.length; });
         var presets = el("div", "pr-quick-selects");
         function same(a, b) { return a.length === b.length && a.every(function (x) { return b.indexOf(x) >= 0; }); }
         [["won", "Points Won", ["winner"], ["unforcedError", "forcedError", "doubleFault"]], ["lost", "Points Lost", ["unforcedError", "forcedError", "doubleFault"], ["winner"]]].forEach(function (preset) {
-          var active = same(state.outcomesMe, preset[2]) && same(state.outcomesOpp, preset[3]), count = pts.filter(function (p) { return p.outcome !== "uncategorized" && p.winner === (preset[0] === "won" ? "me" : "opponent"); }).length;
-          var b = phone.button(preset[1] + " " + count, function () { state.outcomesMe = active ? [] : preset[2].slice(); state.outcomesOpp = active ? [] : preset[3].slice(); onChange(); }, "pr-quick-chip " + preset[0]); b.setAttribute("aria-pressed", String(active)); presets.append(b);
-        }); if (!player) controls.append(presets);
+          var active = !playerSelected && same(state.outcomesMe, preset[2]) && same(state.outcomesOpp, preset[3]), count = pts.filter(function (p) { return p.outcome !== "uncategorized" && p.winner === (preset[0] === "won" ? "me" : "opponent"); }).length;
+          var b = phone.button(preset[1] + " " + count, function () { state.outcomesPlayer = {}; state.outcomesMe = active ? [] : preset[2].slice(); state.outcomesOpp = active ? [] : preset[3].slice(); onChange(); }, "pr-quick-chip " + preset[0]); b.setAttribute("aria-pressed", String(active)); presets.append(b);
+        }); controls.append(presets);
 
         var outcomeNames={winner:"W",forcedError:"FE",unforcedError:"UE",doubleFault:"DF"},outcomeColors=function(k){return({winner:"#FFCC00",forcedError:"#AF52DE",unforcedError:"#FF3B30",doubleFault:"#FF9500"})[k];};
-        if (player) {
-          var side = player === "me" || player === "partner" ? "me" : "opponent";
-          var playerRow = pillGroup("Outcomes", side, OUTCOMES, side === "me" ? state.outcomesMe : state.outcomesOpp, function (p, focal, k) { return playerMatch(state, p) && outcomeMatch(p, focal, k); }, outcomeNames, outcomeColors, onChange);
-          playerRow.querySelector(".pr-pill-side").textContent = tabName(player); controls.appendChild(playerRow);
-        } else { controls.appendChild(pillGroup("Outcomes","me",OUTCOMES,state.outcomesMe,outcomeMatch,outcomeNames,outcomeColors,onChange));controls.appendChild(pillGroup("Outcomes","opponent",OUTCOMES,state.outcomesOpp,outcomeMatch,outcomeNames,outcomeColors,onChange)); }
+        [["me", state.outcomesMe, ["me", "partner"]], ["opponent", state.outcomesOpp, ["opponentS1", "opponentS2"]]].forEach(function (side) {
+          controls.appendChild(pillGroup("Outcomes", side[0], OUTCOMES, side[1], outcomeMatch, outcomeNames, outcomeColors, onChange));
+          if (!hasPlayers) return;
+          side[2].forEach(function (player) {
+            var selected = picks[player] || (picks[player] = []);
+            var row = pillGroup("Outcomes", side[0], OUTCOMES, selected, function (p, focal, k) { return p.doublesOutcomePlayer === player && outcomeMatch(p, focal, k); }, outcomeNames, outcomeColors, onChange);
+            row.querySelector(".pr-pill-side").textContent = playerName(player);
+            row.setAttribute("role", "group"); row.setAttribute("aria-label", T.DOUBLES_PLAYERS[player]);
+            controls.appendChild(row);
+          });
+        });
         controls.appendChild(el("h4","pr-graph-control-title","Serving"));
         var serveNames={firstServe:"1st Serve",secondServe:"2nd Serve",doubleFault:"DF",ace:"Ace",serveForcedError:"Serve FE"},serveColors=function(k){return({firstServe:"#30B0C7",secondServe:"#5856D6",doubleFault:"#FF9500",ace:"#FFCC00",serveForcedError:"#AF52DE"})[k];};
         controls.appendChild(pillGroup("Serving","me",SERVING,state.serveMe,servingMatch,serveNames,serveColors,onChange));controls.appendChild(pillGroup("Serving","opponent",SERVING,state.serveOpp,servingMatch,serveNames,serveColors,onChange));
@@ -654,16 +659,22 @@
         var tracking = window.DeuceMateTracking, breakdown = tracking.doublesOutcomeBreakdown(scoped);
         var players = el("div", "pr-doubles-outcomes");
         if (Object.keys(breakdown.counts).length) {
-          var tabs = el("div"), counts = el("div");
+          var picker = el("select"), counts = el("div");
+          picker.setAttribute("aria-label", "Player");
+          Object.entries(tracking.DOUBLES_PLAYERS).forEach(function (entry) {
+            var option = el("option", "", entry[1]);
+            option.value = entry[0];
+            picker.append(option);
+          });
           function showPlayer() {
-            var player = state.statsPlayer || "me", row = breakdown.counts[player] || {};
-            tabs.replaceChildren(phone.segment("Player", player, tracking.DOUBLES_TABS, function (value) { state.statsPlayer = value; showPlayer(); }));
+            var row = breakdown.counts[picker.value] || {};
             counts.replaceChildren(...Object.entries(tracking.DOUBLES_OUTCOMES).map(function (entry) {
               return valueRow(entry[1], (row[entry[0]] || 0).toLocaleString());
             }));
           }
+          picker.addEventListener("change", showPlayer);
           showPlayer();
-          players.append(tabs, counts);
+          players.append(picker, counts);
         }
         if (breakdown.unassigned) players.append(phone.note(breakdown.unassigned + " outcomes without a player appear in the team totals."));
         wrap.append(nativeSection("Outcomes by Player", players));
