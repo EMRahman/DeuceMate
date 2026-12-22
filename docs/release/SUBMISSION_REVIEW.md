@@ -5,6 +5,34 @@ Current pre-flight review of DeuceMate against the
 focused on upload blockers, likely rejection reasons, and the manual work needed
 in App Store Connect.
 
+## Release candidate — 1.5.1 (build 20)
+
+The iPhone app and embedded Apple Watch app are configured as
+`MARKETING_VERSION = 1.5.1` and `CURRENT_PROJECT_VERSION = 20` in both Debug and
+Release. The baseline is the released `v1.5.0` tag (build 19).
+
+This is a patch release: the only change is the more compact iPhone Matches
+screen (#262, #263) — the combined Trends and Opponents card, iCloud status as a
+toolbar icon with a popover and an issue-only banner, the "Completed · N"
+section and shorter rows. No persisted data, sync or permission changes. The
+Watch app has no changes beyond the version number.
+
+Test devices are the same as 1.5.0: iPhone 16 (iOS 27.2.1) and Apple Watch
+Series 7 GPS (watchOS 26.6.1).
+
+- [ ] Install 1.5.1 (20) through TestFlight as an upgrade over 1.5.0 and check
+  the Matches screen: the top card opens Trends and Opponents; the iCloud icon
+  shows Backed up and its popover lists the Watch limits and Archive
+  Diagnostics; no banner while backup is healthy; In Progress above
+  Completed · N; rows, search and swipe-to-delete still work.
+- [ ] With iCloud Drive off for DeuceMate, the icon turns orange, the banner
+  appears and "Turn On iCloud Drive…" is offered.
+- [ ] Watch: start and finish a short match; it arrives on the iPhone.
+- [ ] Finalise What's New and the App Review notes
+  ([1.5.1](APP_STORE_METADATA.md#version-151---a-more-compact-matches-screen)),
+  then submit for review.
+- [ ] Tag the uploaded commit `v1.5.1`.
+
 ## Release candidate — 1.5.0 (build 19)
 
 The iPhone app and embedded Apple Watch app are configured as

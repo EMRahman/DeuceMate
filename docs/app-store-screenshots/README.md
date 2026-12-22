@@ -28,6 +28,23 @@ through. All ten are 1320 x 2868 with no alpha — a set must be one size.
 | 9 | `iphone-6.9/09-opponent-head-to-head.png` | raw — opponent playing style, head-to-head and Prepare Game Plan |
 | 10 | `iphone-6.9/10-game-plan.png` | raw — Prepare Game Plan, ready on arrival |
 
+### What changed for 1.5.1
+
+1.5.1 makes the iPhone Matches screen more compact, so the screenshot showing
+it and the ad frame that composites it were recaptured on 22 December 2026.
+Slot order is unchanged.
+
+- `iphone-6.9/05-match-archive.png` (slot 7) — the combined Trends and
+  Opponents card, the backed-up iCloud icon in the toolbar, **In Progress · 1**
+  and **Completed · 67**. iPhone 18 Pro Max simulator (iOS 27.2), status bar
+  9:41, from the same sanitized 20 December archive as 1.5.0.
+- `iphone-6.9-marketing/01-watch-and-iphone.png` (slot 1) — rebuilt with
+  `marketing/build.sh`. Ads 2 and 3 are unchanged.
+
+No scratch build was needed: `ScreenshotTests/test_captureMatchArchive` launches
+with the DEBUG-only `--screenshot-mode`, which shows iCloud as backed up and
+hides the export reminder (#264; see `docs/screenshots/README.md`).
+
 ### What changed for 1.5.0
 
 1.5.0 lists unfinished matches first on both apps, so the two screenshots that

@@ -195,6 +195,30 @@ the playing-style notes and Game Plan bullets under KNOW WHO YOU PLAYED.
 
 ## What's New (4000 characters max)
 
+### Version 1.5.1 - A more compact Matches screen
+
+**Draft for TestFlight.** Prepared on 22 December 2026 for 1.5.1 (20), with the
+same test devices as 1.5.0: iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS
+(watchOS 26.6.1). Entered on the 1.5.1 version page in App Store Connect.
+
+```
+A tidier Matches screen on iPhone, so more of your matches fit on screen.
+
+IMPROVED: MATCHES SCREEN
+• Trends and Opponents share one card at the top.
+• iCloud backup status is an icon beside Settings. Tap it to see your backup status and what Apple Watch keeps. A banner appears only when your backup needs attention.
+• Finished matches are listed under Completed, with a count, like on Apple Watch.
+• Each match takes less room: the date, the score with Won, Lost or Draw, and one line for players, competition and format.
+
+No account, subscription, ads, or tracking — just your tennis, on your devices.
+```
+
+> **Scope.** The shipping targets are configured as version **1.5.1 (20)**. The
+> comparison baseline is the released `v1.5.0` tag. Only the iPhone Matches
+> screen changed (#262, #263), so this is a patch release; the Watch app is
+> rebuilt with the new version number but has no changes. Promotional Text stays
+> as 1.5.0's, which still describes the app.
+
 ### Version 1.5.0 - Doubles player stats, match search and safer backups
 
 **Final.** The owner finished TestFlight testing of 1.5.0 (19) on 20 December
@@ -685,6 +709,38 @@ demo video that has been taken down and names TestFlight `1.0.0 (3)`.
 App Review Information persists across versions in App Store Connect, so the
 previous submission's text is probably still sitting in the field — check it
 rather than assuming the field is empty.
+
+### 1.5.1 (draft)
+
+Draft for the 1.5.1 version page, replacing the 1.5.0 text App Store Connect
+carries over. Same review devices as 1.5.0, with the watchOS version corrected.
+
+```
+This is an update to a previously approved app. No new
+permissions, no accounts, no in-app purchases, no ads, no tracking.
+
+WHAT CHANGED IN 1.5.1
+- iPhone only: a more compact Matches screen. Trends and Opponents share one
+  card at the top; iCloud backup status moved to a toolbar icon beside
+  Settings (tap it for details; a banner appears only when backup needs
+  attention); finished matches are listed under "Completed"; match rows are
+  shorter. No change to data, sync or permissions.
+
+REVIEWING WITHOUT AN APPLE WATCH
+The iPhone app is fully usable on its own. On an iPhone with no Watch paired,
+the Matches screen offers "Enter a match manually" (pencil icon, top left).
+That creates a match you can open, review and export, exercising the archive,
+statistics, points timeline and export flows without any Watch involvement.
+The new Matches screen layout is visible after entering a match or two.
+
+PERMISSIONS
+HealthKit (Watch at first launch; iPhone for per-point heart rate) and location
+(Watch "Check Changeover" compass) are all optional. The app remains fully
+usable with every prompt denied. No ATT, camera, mic, photos, contacts,
+calendar, notifications or Bluetooth.
+
+Devices tested: iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS (watchOS 26.6.1).
+```
 
 ### 1.5.0 (final)
 
