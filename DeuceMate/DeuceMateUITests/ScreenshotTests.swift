@@ -40,10 +40,47 @@ final class ScreenshotTests: XCTestCase {
         try? shot.pngRepresentation.write(to: url)
     }
 
+    /// Launches with the DEBUG-only `--screenshot-mode` argument (`ScreenshotMode`
+    /// in the app): iCloud reads "Backed up" even on a simulator that can't turn
+    /// iCloud Drive on, and the export reminder and review prompt stay hidden.
+    @MainActor
+    private func launchForScreenshots() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments += ["--screenshot-mode"]
+        app.launch()
+        dismissSystemAlerts()
+        return app
+    }
+
+    /// A simulator signed in to an Apple Account can raise "Apple Account
+    /// Verification" over the app; it belongs to SpringBoard, not the app.
+    @MainActor
+    private func dismissSystemAlerts() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<3 {
+            let notNow = springboard.buttons["Not Now"]
+            guard notNow.waitForExistence(timeout: 3) else { return }
+            notNow.tap()
+        }
+    }
+
+    /// The Matches screen alone (`05-match-archive`): needs only a seeded
+    /// archive, not a target match. The backed-up iCloud icon is pinned by
+    /// screenshot mode, so the inline iCloud banner must not appear.
+    @MainActor
+    func test_captureMatchArchive() throws {
+        let app = launchForScreenshots()
+        XCTAssertTrue(app.navigationBars["Matches"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["icloud-status-button"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any)["icloud-status-banner"].exists)
+        Thread.sleep(forTimeInterval: 1.5)
+        dismissSystemAlerts()
+        saveScreenshot("05-match-archive")
+    }
+
     @MainActor
     func test_captureAppStoreScreenshots() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchForScreenshots()
 
         let matchRow = app.buttons["match-row-\(targetMatchID)"]
         XCTAssertTrue(app.navigationBars["Matches"].waitForExistence(timeout: 20))
@@ -120,8 +157,7 @@ final class ScreenshotTests: XCTestCase {
     /// has a same-opponent baseline, and DEUCEMATE_OPPONENT_NAME to that opponent.
     @MainActor
     func test_captureMatchInfoScreens() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchForScreenshots()
         XCTAssertTrue(app.navigationBars["Matches"].waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 1)
         saveScreenshot("05-match-archive")
@@ -173,8 +209,7 @@ final class ScreenshotTests: XCTestCase {
     /// and set DEUCEMATE_OPPONENT_NAME to its most-played singles opponent.
     @MainActor
     func test_captureGamePlanScreens() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchForScreenshots()
         XCTAssertTrue(app.navigationBars["Matches"].waitForExistence(timeout: 20))
 
         let opponentsLink = app.buttons["opponents-section-link"]
@@ -209,8 +244,7 @@ final class ScreenshotTests: XCTestCase {
     /// Point DEUCEMATE_TARGET_MATCH_ID at that match for this run.
     @MainActor
     func test_captureCoachingInsights() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchForScreenshots()
         XCTAssertTrue(app.navigationBars["Matches"].waitForExistence(timeout: 20))
         let matchRow = app.buttons["match-row-\(targetMatchID)"]
         for _ in 0..<12 where !matchRow.isHittable {
@@ -272,8 +306,7 @@ final class ScreenshotTests: XCTestCase {
     /// match that has recorded heart rate.
     @MainActor
     func test_captureReadmeMatchShots() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchForScreenshots()
         XCTAssertTrue(app.navigationBars["Matches"].waitForExistence(timeout: 20))
         openTargetMatch(targetMatchID, in: app)
 
@@ -313,8 +346,7 @@ final class ScreenshotTests: XCTestCase {
     /// fictional opponent with several matches. Never capture a real name.
     @MainActor
     func test_captureReadmeArchiveShots() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchForScreenshots()
         XCTAssertTrue(app.navigationBars["Matches"].waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 1)
 
@@ -359,8 +391,7 @@ final class ScreenshotTests: XCTestCase {
     /// with tagged matches so the opponent filter appears.
     @MainActor
     func test_captureTrendsOverview() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchForScreenshots()
         XCTAssertTrue(app.navigationBars["Matches"].waitForExistence(timeout: 20))
         let trends = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH 'Trends,'"))
@@ -377,8 +408,7 @@ final class ScreenshotTests: XCTestCase {
     /// simulator in dark appearance (`simctl ui <udid> appearance dark`).
     @MainActor
     func test_captureAICoachSheet() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchForScreenshots()
         XCTAssertTrue(app.navigationBars["Matches"].waitForExistence(timeout: 20))
         let matchRow = app.buttons["match-row-\(targetMatchID)"]
         for _ in 0..<6 where !matchRow.exists {

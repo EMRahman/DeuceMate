@@ -935,7 +935,8 @@ struct PastMatchesView: View {
     }
 
     private func currentExportReminder(hasLiveMatch: Bool) -> ArchiveExportReminderPolicy.Reminder {
-        guard !hasLiveMatch,
+        guard !ScreenshotMode.isActive,
+              !hasLiveMatch,
               !deferExportReminderUntilNextAppear,
               !showRestorePrompt,
               store.pendingRestorePreview == nil,
