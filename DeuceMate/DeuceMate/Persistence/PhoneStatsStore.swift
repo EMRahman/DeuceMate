@@ -117,6 +117,9 @@ final class PhoneStatsStore: ObservableObject, StatsStoring {
     private var canonicalWritesSuspended = false
     /// The scheduled debounced backup push or restore download-retry, if any.
     private var pendingBackupSync: DispatchWorkItem?
+    /// The scheduled metadata-only re-check of `.ubiquitousItemIsUploadedKey`
+    /// while the iCloud daemon finishes uploading a just-pushed backup.
+    private var pendingUploadStatusCheck: DispatchWorkItem?
     /// Last content successfully pushed to the ubiquity container; nil before the first push.
     /// Used to skip redundant iCloud writes when nothing has changed.
     private var lastPushedSnapshot: ArchiveBackupPolicy.Snapshot?
@@ -149,13 +152,20 @@ final class PhoneStatsStore: ObservableObject, StatsStoring {
         /// The iCloud container, nil while signed out. Injectable so tests can
         /// see what a backup pass writes.
         let iCloudContainerURL: () -> URL?
+        /// Reads whether a backup file in the ubiquity container is confirmed
+        /// uploaded. Injectable so tests can exercise delayed upload confirmation.
+        let isUbiquitousItemUploaded: (URL) -> Bool
+        /// Backoff delays between metadata-only upload-status checks after a push.
+        let uploadStatusRetryDelays: [TimeInterval]
 
         init(
             canonicalDirectoryURL: URL,
             legacyDocumentsDirectoryURL: URL,
             startsICloudSync: Bool,
             backupExcluder: ((URL) throws -> Void)? = nil,
-            iCloudContainerURL: (() -> URL?)? = nil
+            iCloudContainerURL: (() -> URL?)? = nil,
+            isUbiquitousItemUploaded: ((URL) -> Bool)? = nil,
+            uploadStatusRetryDelays: [TimeInterval] = PhoneStatsStore.defaultUploadStatusRetryDelays
         ) {
             self.canonicalDirectoryURL = canonicalDirectoryURL
             self.legacyDocumentsDirectoryURL = legacyDocumentsDirectoryURL
@@ -163,6 +173,10 @@ final class PhoneStatsStore: ObservableObject, StatsStoring {
             self.backupExcluder = backupExcluder ?? { try PhoneStatsStore.excludeFromBackup($0) }
             self.iCloudContainerURL = iCloudContainerURL
                 ?? { FileManager.default.url(forUbiquityContainerIdentifier: nil) }
+            self.isUbiquitousItemUploaded = isUbiquitousItemUploaded ?? { url in
+                (try? url.resourceValues(forKeys: [.ubiquitousItemIsUploadedKey]))?.ubiquitousItemIsUploaded ?? false
+            }
+            self.uploadStatusRetryDelays = uploadStatusRetryDelays
         }
 
         static var production: StorageConfiguration {
@@ -232,6 +246,8 @@ final class PhoneStatsStore: ObservableObject, StatsStoring {
     }
 
     deinit {
+        pendingBackupSync?.cancel()
+        pendingUploadStatusCheck?.cancel()
         if let ubiquityObserver {
             NotificationCenter.default.removeObserver(ubiquityObserver)
         }
@@ -695,6 +711,8 @@ final class PhoneStatsStore: ObservableObject, StatsStoring {
             if !shouldAttemptInitialRestoreOnQueue {
                 pendingBackupSync?.cancel()
                 pendingBackupSync = nil
+                pendingUploadStatusCheck?.cancel()
+                pendingUploadStatusCheck = nil
             }
             return false
         }
@@ -1056,6 +1074,10 @@ final class PhoneStatsStore: ObservableObject, StatsStoring {
     /// Backoff for "backup exists but iCloud hasn't materialised it locally
     /// yet" (fresh install, or the file was evicted).
     private static let backupRetryDelays: [TimeInterval] = [2, 4, 8, 16]
+    /// Backoff for re-checking `.ubiquitousItemIsUploadedKey` after pushing
+    /// files to the iCloud container, so the UI flips from "Waiting to upload"
+    /// to "Backed up to iCloud" automatically once the daemon finishes.
+    static let defaultUploadStatusRetryDelays: [TimeInterval] = [1, 2, 4, 8, 15, 30]
 
     /// Sync the iCloud backup. Before the local archive is initialized, this may
     /// restore from iCloud once. After initialization, it only pushes the local
@@ -1064,12 +1086,37 @@ final class PhoneStatsStore: ObservableObject, StatsStoring {
         queue.async {
             self.pendingBackupSync?.cancel()
             self.pendingBackupSync = nil
+            self.pendingUploadStatusCheck?.cancel()
+            self.pendingUploadStatusCheck = nil
             self.syncICloudBackupOnQueue(retriesRemaining: Self.backupRetryDelays.count)
+        }
+    }
+
+    /// Re-checks `.ubiquitousItemIsUploadedKey` for an already-pushed backup
+    /// without rewriting any files. Useful if the user taps the pending-upload
+    /// indicator after reconnecting to the network.
+    func refreshICloudUploadStatus() {
+        queue.async {
+            guard !self.canonicalWritesSuspended,
+                  !self.archiveDamageStatusOnQueue.pausesICloud,
+                  self.lastPushedSnapshot != nil,
+                  self.backupSnapshotOnQueue() == self.lastPushedSnapshot,
+                  let container = self.storageConfiguration.iCloudContainerURL()
+            else { return }
+            let historyURL = container.appendingPathComponent(Self.historyFilename)
+            let tombstoneURL = container.appendingPathComponent(Self.tombstoneFilename)
+            self.readUploadStatusOnQueue(
+                historyURL: historyURL,
+                tombstoneURL: tombstoneURL,
+                retriesRemaining: self.storageConfiguration.uploadStatusRetryDelays.count
+            )
         }
     }
 
     private func scheduleICloudBackupSyncOnQueue(after delay: TimeInterval, retriesRemaining: Int) {
         pendingBackupSync?.cancel()
+        pendingUploadStatusCheck?.cancel()
+        pendingUploadStatusCheck = nil
         let pass = DispatchWorkItem { [weak self] in
             self?.syncICloudBackupOnQueue(retriesRemaining: retriesRemaining)
         }
@@ -1082,6 +1129,8 @@ final class PhoneStatsStore: ObservableObject, StatsStoring {
         // initial restore. A file check, so it holds on every launch until a
         // fixing build recovers and removes the copy (ARCHIVE_DERISK_PLAN.md §3.2).
         guard !canonicalWritesSuspended, !archiveDamageStatusOnQueue.pausesICloud else {
+            pendingUploadStatusCheck?.cancel()
+            pendingUploadStatusCheck = nil
             finishRestoreIndicator()
             return
         }
@@ -1092,6 +1141,8 @@ final class PhoneStatsStore: ObservableObject, StatsStoring {
             // Container absent (signed out or iCloud Drive off). Leave the marker absent
             // so the NSUbiquityIdentityDidChange notification triggers a reconcile before
             // the first push when iCloud becomes available.
+            pendingUploadStatusCheck?.cancel()
+            pendingUploadStatusCheck = nil
             finishRestoreIndicator()
             return
         }
@@ -1258,10 +1309,15 @@ final class PhoneStatsStore: ObservableObject, StatsStoring {
     private func pushBackupOnQueue(historyURL: URL, tombstoneURL: URL) {
         let currentToken = FileManager.default.ubiquityIdentityToken as? AnyHashable
         let snapshot = backupSnapshotOnQueue()
+        let retryCount = storageConfiguration.uploadStatusRetryDelays.count
         guard snapshot != lastPushedSnapshot || currentToken != lastPushedIdentityToken else {
             // Content unchanged — still read the upload status so the indicator
             // stays current (the daemon may have finished uploading since last check).
-            readUploadStatusOnQueue(historyURL: historyURL, tombstoneURL: tombstoneURL)
+            readUploadStatusOnQueue(
+                historyURL: historyURL,
+                tombstoneURL: tombstoneURL,
+                retriesRemaining: retryCount
+            )
             return
         }
         do {
@@ -1272,7 +1328,11 @@ final class PhoneStatsStore: ObservableObject, StatsStoring {
             try coordinatedWriteBackup(Array(snapshot.tombstones), to: tombstoneURL)
             lastPushedSnapshot = snapshot
             lastPushedIdentityToken = currentToken
-            readUploadStatusOnQueue(historyURL: historyURL, tombstoneURL: tombstoneURL)
+            readUploadStatusOnQueue(
+                historyURL: historyURL,
+                tombstoneURL: tombstoneURL,
+                retriesRemaining: retryCount
+            )
         } catch {
             // Push failures are recoverable: the canonical archive is safe
             // on-device and the next trigger retries the same content.
@@ -1284,14 +1344,45 @@ final class PhoneStatsStore: ObservableObject, StatsStoring {
     /// result. `true` only when both files confirm uploaded; `false` when either is
     /// still uploading; `nil` is never written here (it stays nil until the first
     /// successful push, at which point the read returns true or false).
-    private func readUploadStatusOnQueue(historyURL: URL, tombstoneURL: URL) {
-        let keys: Set<URLResourceKey> = [.ubiquitousItemIsUploadedKey]
-        let historyUploaded = (try? historyURL.resourceValues(forKeys: keys))?.ubiquitousItemIsUploaded ?? false
-        let tombstoneUploaded = (try? tombstoneURL.resourceValues(forKeys: keys))?.ubiquitousItemIsUploaded ?? false
+    ///
+    /// Because a file written to the ubiquity container is uploaded asynchronously
+    /// by the iCloud daemon, an immediate `false` schedules bounded metadata-only
+    /// re-checks so the UI updates automatically once upload finishes.
+    private func readUploadStatusOnQueue(historyURL: URL, tombstoneURL: URL, retriesRemaining: Int) {
+        pendingUploadStatusCheck?.cancel()
+        pendingUploadStatusCheck = nil
+        guard !canonicalWritesSuspended,
+              !archiveDamageStatusOnQueue.pausesICloud,
+              lastPushedSnapshot != nil,
+              backupSnapshotOnQueue() == lastPushedSnapshot
+        else { return }
+
+        let historyUploaded = storageConfiguration.isUbiquitousItemUploaded(historyURL)
+        let tombstoneUploaded = storageConfiguration.isUbiquitousItemUploaded(tombstoneURL)
         let uploaded = historyUploaded && tombstoneUploaded
         DispatchQueue.main.async {
-            self.isBackupUploaded = uploaded
+            if self.isBackupUploaded != uploaded {
+                self.isBackupUploaded = uploaded
+            }
         }
+
+        guard !uploaded, retriesRemaining > 0 else { return }
+        let delays = storageConfiguration.uploadStatusRetryDelays
+        let delay = delays[delays.count - retriesRemaining]
+        let check = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pendingUploadStatusCheck = nil
+            guard let container = self.storageConfiguration.iCloudContainerURL() else { return }
+            let freshHistoryURL = container.appendingPathComponent(Self.historyFilename)
+            let freshTombstoneURL = container.appendingPathComponent(Self.tombstoneFilename)
+            self.readUploadStatusOnQueue(
+                historyURL: freshHistoryURL,
+                tombstoneURL: freshTombstoneURL,
+                retriesRemaining: retriesRemaining - 1
+            )
+        }
+        pendingUploadStatusCheck = check
+        queue.asyncAfter(deadline: .now() + delay, execute: check)
     }
 
     private enum DecodedBackup<T> {

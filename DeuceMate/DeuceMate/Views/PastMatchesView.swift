@@ -1231,7 +1231,10 @@ struct PastMatchesView: View {
                 showArchiveDiagnostics = true
             case .pendingRestore:
                 showRestorePrompt = true
-            case .backedUp, .pendingUpload, .restoring, .notBackedUp, .unavailable:
+            case .pendingUpload:
+                store.refreshICloudUploadStatus()
+                showICloudStatusPopover = true
+            case .backedUp, .restoring, .notBackedUp, .unavailable:
                 showICloudStatusPopover = true
             }
         } label: {
