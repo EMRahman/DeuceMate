@@ -85,15 +85,16 @@ final class PhoneStatsStore: ObservableObject, StatsStoring {
     /// pushes and initial restore pause until iCloud returns.
     var isICloudAvailable: Bool { FileManager.default.ubiquityIdentityToken != nil }
     /// The iCloud line on the Matches screen, match detail and Archive Diagnostics.
+    /// A DEBUG `--screenshot-mode` launch shows `.backedUp` (`ScreenshotMode`).
     var iCloudBackupStatus: ICloudBackupCopy {
-        ICloudBackupCopy.current(
+        ScreenshotMode.displayed(ICloudBackupCopy.current(
             isEnabled: true,
             isPausedForDamagedArchive: isPausedForDamagedArchive,
             isAvailable: isICloudAvailable,
             isRestoring: isRestoringFromICloud,
             hasPendingRestore: pendingRestorePreview != nil,
             isUploaded: isBackupUploaded
-        )
+        ))
     }
 
     /// Serial queue confining all store state and file I/O.

@@ -41,6 +41,8 @@ final class ReviewPromptCoordinator {
     func shouldRequestReviewOnClose(history: [MatchRecord], now: Date = Date()) -> Bool {
         guard let report = openReport else { return false }
         openReport = nil
+        // Never let a rating prompt land in a screenshot capture.
+        guard !ScreenshotMode.isActive else { return false }
         guard let record = history.first(where: { $0.id == report.matchID }) else { return false }
         return ReviewPromptPolicy.shouldRequestReview(
             closing: record,

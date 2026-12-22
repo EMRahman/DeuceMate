@@ -47,7 +47,7 @@ The scorer. Everything about running a live match happens here.
 | `DeuceMateApp.swift` | ~115 | The watch app's entry point: wires up the scoring engine, workout manager and sync service (including phone-requested match completion before connectivity starts); recovers a workout on launch and through the WatchKit recovery delegate; refreshes Health access on foreground. Launch restoration and authorization explicitly publish readiness before the first-use guide can be offered; DEBUG-only deterministic harnesses present the animated guide and workout warning screens for UI tests without launch permissions or production services. | App plumbing, walkthrough |
 | `MatchStats.swift` | 50 | Small compatibility shim: re-exports shared types under old names, plus watch-only display labels and colours for match formats and point outcomes. | App plumbing, theming |
 
-## 2. iPhone app — `DeuceMate/DeuceMate/` (56 files)
+## 2. iPhone app — `DeuceMate/DeuceMate/` (57 files)
 
 The viewer and the permanent archive. It displays, announces, analyses and exports
 matches; it does not score them (except by sending validated commands to the watch).
@@ -107,6 +107,7 @@ matches; it does not score them (except by sending validated commands to the wat
 | `AppTheme.swift` | 220 | The phone's copy of the five colour themes, kept in step with the watch via settings sync. | Theming |
 | `Audio/LiveAnnouncementService.swift` | 130 | Speaks the score through the iPhone speaker (umpire-style), foreground-only by design — no background audio tricks. | Announcements |
 | `MaxHRSetting.swift` | 33 | The phone's shared READER of the max-HR setting: owns the `userBirthYear` / `userMaxHROverride` `@AppStorage` literals (both also `MatchSyncKey` raw values, CLAUDE.md §5) and resolves them through `HRZone.resolveMaxHR` once, A `DynamicProperty`, so views declaring one still redraw when either setting changes — and they declare it non-`private`, since a private *stored* property (unlike a private property-wrapped one) makes a View's synthesized memberwise init private too. `SettingsView` keeps its own declarations: it is the settings *editor* and needs write bindings. | Health, Trends |
+| `ScreenshotMode.swift` | ~30 | DEBUG-only screenshot harness. Launched with `--screenshot-mode` (passed by `ScreenshotTests`), the iCloud status shows `.backedUp` — simulators can't turn on iCloud Drive — and the export-reminder card and App Store review request stay hidden. Display only: backups, restore and stored settings are untouched. Release builds compile it to off. | Screenshots |
 | `HealthKitHRFetcher.swift` | 203 | Fetches heart-rate samples from HealthKit for a finished match and buckets them per point for the graph overlay. | Stats & graphs, health |
 | `DeuceMateApp.swift` | ~115 | The iPhone app's entry point: wires up the archive store, sync service and announcer; resumes initial restore or backup push whenever the app returns to the foreground. | App plumbing |
 | `ContentView.swift` | 15 | The navigation root — essentially just opens the archive list. | App plumbing |

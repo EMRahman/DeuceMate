@@ -85,6 +85,21 @@ Screenshots land in `DEUCEMATE_SCREENSHOT_OUTPUT_DIR` (defaults to a temp
 folder if unset) — copy the ones you want into `docs/website/screenshots/` under
 the names in the table above.
 
+### Screenshot mode (iCloud on a simulator)
+
+Every `ScreenshotTests` launch passes the DEBUG-only `--screenshot-mode`
+argument (`DeuceMate/ScreenshotMode.swift`). Simulators can't turn on iCloud
+Drive, so without it the Matches screen shows the orange "iCloud unavailable"
+banner and toolbar icon. In screenshot mode the iCloud status reads "Backed up"
+and the archive-export reminder card and App Store review request stay hidden.
+It changes only what is shown, and Release builds ignore the argument. The
+tests also tap "Not Now" on SpringBoard's "Apple Account Verification" alert,
+which a signed-in simulator raises over the app.
+
+`test_captureMatchArchive` captures the Matches screen (`05-match-archive`) on
+its own; it needs a seeded archive but no target match. To launch the app by
+hand in the same mode: `xcrun simctl launch <udid> ehsan.DeuceMate --screenshot-mode`.
+
 ### App Store Match Info shots
 
 `ScreenshotTests` also has opt-in `test_captureMatchInfoScreens` and
