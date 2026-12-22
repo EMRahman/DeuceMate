@@ -24,8 +24,9 @@ Build 20 was archived from `28b4c28` and uploaded with `xcodebuild -exportArchiv
 on 22 December 2026; App Store Connect kept the build number at 20. It is in the
 internal TestFlight group. The 1.5.1 version page has the draft What's New and
 App Review notes, build 20 and the two replaced screenshots (slots 1 and 7);
-Promotional Text, Description and Keywords carried over from 1.5.0. Not yet
-submitted for review.
+Description and Keywords carried over from 1.5.0. Promotional Text was replaced
+the same day with an evergreen line that describes the app, and goes live with
+1.5.1. Not yet submitted for review.
 
 - [ ] Install 1.5.1 (20) through TestFlight as an upgrade over 1.5.0 and check
   the Matches screen: the top card opens Trends and Opponents; the iCloud icon

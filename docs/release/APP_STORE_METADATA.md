@@ -24,21 +24,33 @@ statistics. The submission is the iOS app (`ehsan.DeuceMate`); the watchOS app
 ## Promotional Text (170 characters max)
 
 ```
-Find any match in seconds, see who hit the winners in doubles, and keep your archive safer. Apple Watch scoring and AI coaching. Free forever. No ads, no tracking.
+The tennis scorer for Apple Watch: swipe to score, tag how points end, then review stats, trends and head-to-heads on iPhone. Free forever. No ads, no tracking.
 ```
 
-**Character count:** 163 characters. Entered on the 1.5.0 version page in
-App Store Connect on 20 December 2026, so it goes live with that version: it
-describes 1.5.0 features, so it must not replace the live text before 1.5.0 is
-approved.
+**Character count:** 160 characters. Entered on the 1.5.1 version page in
+App Store Connect on 22 December 2026, so it goes live with 1.5.1; the live
+1.5.0 page keeps its text until then.
 
-The current live text (since 1.4.0): "Plan for your next opponent with Game Plan, play FAST4, and track who you play, with Apple Watch scoring and AI coaching. Free forever. No ads, no tracking."
+**From 1.5.1 the promotional text describes the app, not the release.** It sits
+at the top of the description, where a shopper who has never heard of DeuceMate
+reads it first, so it says what the app is (an Apple Watch tennis scorer) and
+what it gives you on iPhone. Release news belongs in What's New. Change this
+text for a version only when a feature is big enough to lead the store page,
+and set it back afterwards. The owner chose this wording on 22 December 2026.
+
+The current live text (since 1.5.0): "Find any match in seconds, see who hit the winners in doubles, and keep your archive safer. Apple Watch scoring and AI coaching. Free forever. No ads, no tracking."
+Before that (since 1.4.0): "Plan for your next opponent with Game Plan, play FAST4, and track who you play, with Apple Watch scoring and AI coaching. Free forever. No ads, no tracking."
 Before that (since 1.3.0, 4 November 2026): "Now track who you play: head-to-head records, match comparisons and private notes, alongside Apple Watch scoring and AI coaching. Free forever. No ads, no tracking."
 Before that (since the 1.1.0 submission, 19 August 2026): "Score on Apple Watch, tag how every point ended, then hand the match to your favourite AI for real coaching. Free forever. No ads, no tracking."
 
-It leads with the same order as the 1.5.0 What's New: finding matches first,
-then doubles stats by player, then safer backups. Two deliberate choices carried
-over from earlier lines:
+The 1.5.0 text led with the same order as the 1.5.0 What's New. Two choices from
+earlier lines still hold:
+
+- **"Free forever. No ads, no tracking."** closes every version.
+- **"tag how points end"** describes what the player does: the scorer chooses
+  how each point ended, so the copy never claims the app works it out alone.
+
+Earlier notes on the wording:
 
 - **"AI coaching"**, not "ChatGPT, Claude or Gemini". The Description
   uses the same generic phrasing, and promotional text renders directly
@@ -216,8 +228,8 @@ No account, subscription, ads, or tracking — just your tennis, on your devices
 > **Scope.** The shipping targets are configured as version **1.5.1 (20)**. The
 > comparison baseline is the released `v1.5.0` tag. Only the iPhone Matches
 > screen changed (#262, #263), so this is a patch release; the Watch app is
-> rebuilt with the new version number but has no changes. Promotional Text stays
-> as 1.5.0's, which still describes the app.
+> rebuilt with the new version number but has no changes. Promotional Text now
+> describes the app rather than this release (see Promotional Text above).
 
 ### Version 1.5.0 - Doubles player stats, match search and safer backups
 
