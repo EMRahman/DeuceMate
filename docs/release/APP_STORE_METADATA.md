@@ -24,21 +24,34 @@ statistics. The submission is the iOS app (`ehsan.DeuceMate`); the watchOS app
 ## Promotional Text (170 characters max)
 
 ```
-Find any match in seconds, see who hit the winners in doubles, and keep your archive safer. Apple Watch scoring and AI coaching. Free forever. No ads, no tracking.
+The tennis scorer for Apple Watch: swipe to score, tag how points end, then get stats, trends, AI coaching and match prep on iPhone. Free forever. No ads, no tracking.
 ```
 
-**Character count:** 163 characters. Entered on the 1.5.0 version page in
-App Store Connect on 20 December 2026, so it goes live with that version: it
-describes 1.5.0 features, so it must not replace the live text before 1.5.0 is
-approved.
+**Character count:** 167 characters. Entered on the 1.5.1 version page in
+App Store Connect on 22 December 2026. Live since 1.5.1 was released, the same
+day.
 
-The current live text (since 1.4.0): "Plan for your next opponent with Game Plan, play FAST4, and track who you play, with Apple Watch scoring and AI coaching. Free forever. No ads, no tracking."
+**From 1.5.1 the promotional text describes the app, not the release.** It sits
+at the top of the description, where a shopper who has never heard of DeuceMate
+reads it first, so it says what the app is (an Apple Watch tennis scorer) and
+what it gives you on iPhone, including the AI coaching prompt and Prepare Game
+Plan ("match prep"). Head-to-heads were dropped to fit those in under 170. Release news belongs in What's New. Change this
+text for a version only when a feature is big enough to lead the store page,
+and set it back afterwards. The owner chose this wording on 22 December 2026.
+
+Before that (since 1.5.0): "Find any match in seconds, see who hit the winners in doubles, and keep your archive safer. Apple Watch scoring and AI coaching. Free forever. No ads, no tracking."
+Before that (since 1.4.0): "Plan for your next opponent with Game Plan, play FAST4, and track who you play, with Apple Watch scoring and AI coaching. Free forever. No ads, no tracking."
 Before that (since 1.3.0, 4 November 2026): "Now track who you play: head-to-head records, match comparisons and private notes, alongside Apple Watch scoring and AI coaching. Free forever. No ads, no tracking."
 Before that (since the 1.1.0 submission, 19 August 2026): "Score on Apple Watch, tag how every point ended, then hand the match to your favourite AI for real coaching. Free forever. No ads, no tracking."
 
-It leads with the same order as the 1.5.0 What's New: finding matches first,
-then doubles stats by player, then safer backups. Two deliberate choices carried
-over from earlier lines:
+The 1.5.0 text led with the same order as the 1.5.0 What's New. Two choices from
+earlier lines still hold:
+
+- **"Free forever. No ads, no tracking."** closes every version.
+- **"tag how points end"** describes what the player does: the scorer chooses
+  how each point ended, so the copy never claims the app works it out alone.
+
+Earlier notes on the wording:
 
 - **"AI coaching"**, not "ChatGPT, Claude or Gemini". The Description
   uses the same generic phrasing, and promotional text renders directly
@@ -194,6 +207,30 @@ the playing-style notes and Game Plan bullets under KNOW WHO YOU PLAYED.
 ---
 
 ## What's New (4000 characters max)
+
+### Version 1.5.1 - A more compact Matches screen
+
+**Released** on 22 December 2026 with 1.5.1 (20). Prepared the same day, with the
+same test devices as 1.5.0: iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS
+(watchOS 26.6.1). Entered on the 1.5.1 version page in App Store Connect.
+
+```
+A tidier Matches screen on iPhone, so more of your matches fit on screen.
+
+IMPROVED: MATCHES SCREEN
+• Trends and Opponents share one card at the top.
+• iCloud backup status is an icon beside Settings. Tap it to see your backup status and what Apple Watch keeps. A banner appears only when your backup needs attention.
+• Finished matches are listed under Completed, with a count, like on Apple Watch.
+• Each match takes less room: the date, the score with Won, Lost or Draw, and one line for players, competition and format.
+
+No account, subscription, ads, or tracking — just your tennis, on your devices.
+```
+
+> **Scope.** The shipping targets are configured as version **1.5.1 (20)**. The
+> comparison baseline is the released `v1.5.0` tag. Only the iPhone Matches
+> screen changed (#262, #263), so this is a patch release; the Watch app is
+> rebuilt with the new version number but has no changes. Promotional Text now
+> describes the app rather than this release (see Promotional Text above).
 
 ### Version 1.5.0 - Doubles player stats, match search and safer backups
 
@@ -685,6 +722,38 @@ demo video that has been taken down and names TestFlight `1.0.0 (3)`.
 App Review Information persists across versions in App Store Connect, so the
 previous submission's text is probably still sitting in the field — check it
 rather than assuming the field is empty.
+
+### 1.5.1 (released)
+
+Submitted with 1.5.1 (20) on 22 December 2026, in place of the 1.5.0 text App
+Store Connect carried over. Same review devices as 1.5.0, with the watchOS version corrected.
+
+```
+This is an update to a previously approved app. No new
+permissions, no accounts, no in-app purchases, no ads, no tracking.
+
+WHAT CHANGED IN 1.5.1
+- iPhone only: a more compact Matches screen. Trends and Opponents share one
+  card at the top; iCloud backup status moved to a toolbar icon beside
+  Settings (tap it for details; a banner appears only when backup needs
+  attention); finished matches are listed under "Completed"; match rows are
+  shorter. No change to data, sync or permissions.
+
+REVIEWING WITHOUT AN APPLE WATCH
+The iPhone app is fully usable on its own. On an iPhone with no Watch paired,
+the Matches screen offers "Enter a match manually" (pencil icon, top left).
+That creates a match you can open, review and export, exercising the archive,
+statistics, points timeline and export flows without any Watch involvement.
+The new Matches screen layout is visible after entering a match or two.
+
+PERMISSIONS
+HealthKit (Watch at first launch; iPhone for per-point heart rate) and location
+(Watch "Check Changeover" compass) are all optional. The app remains fully
+usable with every prompt denied. No ATT, camera, mic, photos, contacts,
+calendar, notifications or Bluetooth.
+
+Devices tested: iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS (watchOS 26.6.1).
+```
 
 ### 1.5.0 (final)
 
