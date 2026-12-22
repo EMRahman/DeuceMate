@@ -75,7 +75,7 @@ async function testDoublesReceiverAskedOnce(browser) {
   } finally { await close(c); }
 }
 
-// Doubles reports: Us / Opponent labels, and a player filter in each graph section.
+// Doubles reports: Us / Opponent labels, and one player filter for the whole graph.
 async function testDoublesOutcomePills(browser) {
   const c = await fresh(browser);
   try {
@@ -94,20 +94,19 @@ async function testDoublesOutcomePills(browser) {
     check((await c.root.locator('.pr-legend-opp').first().textContent()) === 'Opponent', 'the graph legend must say Opponent');
     await c.root.getByRole('button', {name: 'Expand graph', exact: true}).click();
     const controls = c.root.locator('.pr-graph-controls');
-    const players = section => controls.getByRole('group', {name: section + ' players', exact: true});
-    for (const section of ['Outcomes', 'Serving', 'Ending Shots']) {
-      check((await players(section).locator('button').allTextContents()).join() === 'Me,Partner,S1,S2', section + ' needs the four player pills');
-    }
+    const players = controls.getByRole('group', {name: 'Players', exact: true});
+    check((await players.locator('button').allTextContents()).join() === 'Me,Partner,S1,S2', 'the graph needs one row of player pills');
+    check(await controls.getByRole('group').count() === 1, 'the player pills must appear only once');
     const marks = c.root.locator('.pr-expanded-stage [aria-label*="Winner"]');
     await click(controls, 'W ' + expected.allUs);
     check(await marks.count() === expected.allUs, 'Us W must mark every one of our winners');
-    await click(players('Outcomes'), 'Partner');
+    await click(players, 'Partner');
     check(await marks.count() === expected.partner, 'the Partner pill must narrow marks to their winners');
-    await click(players('Outcomes'), 'S1');
+    await click(players, 'S1');
     check(await marks.count() === expected.partner, 'our W pill must not mark opponents');
     check((await controls.locator('button', {hasText: /^W /}).allTextContents()).join() === `W ${expected.partner},W ${expected.s1}`, 'figures must follow the player pills');
     if (process.env.QA_SCREENSHOT) await c.root.locator('.phone-frame').screenshot({path: process.env.QA_SCREENSHOT.replace('.png', '-graph.png')});
-    pass('doubles reports show Us / Opponent and per-section player filters');
+    pass('doubles reports show Us / Opponent and one player filter');
   } finally { await close(c); }
 }
 
