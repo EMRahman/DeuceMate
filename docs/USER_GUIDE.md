@@ -354,6 +354,12 @@ you pick; pick none for everyone. Outcomes and Ending Shots go by who hit the
 winner or made the error, Serving by who served. Points where the player isn't
 known are left out while a player is picked.
 
+The match's **Stats** tab has the same player names above the bars: **Me** or
+**Partner** narrows our side, **S1** or **S2** the opponents', in Outcome
+Breakdown, Serve and Return. Tap a picked player again for the whole team. Who
+received is worked out from that set's return winners and errors, and the screen
+says how many points it couldn't place.
+
 An interactive timeline view on iPhone plots cumulative points for both players across the whole match, with the following overlays and controls:
 
 - **Per-player outcome scatter** — independently toggle Winner / Unforced / Forced / Double Fault dots for you and your opponent

@@ -92,6 +92,16 @@ async function testDoublesOutcomePills(browser) {
     });
     await c.root.locator(`[data-match-id="${expected.id}"] .phone-match-row`).click();
     check((await c.root.locator('.pr-legend-opp').first().textContent()) === 'Opponent', 'the graph legend must say Opponent');
+    const stats = c.root.getByRole('group', {name: 'Players', exact: true});
+    check(await c.root.getByText('Outcomes by Player').count() === 0, 'the separate per-player list must be gone');
+    const winners = () => c.root.locator('[data-stat="Winners"] .pr-split-value').allTextContents();
+    await click(stats, 'Partner');
+    await click(stats, 'Opponent S1');
+    check((await winners()).join() === `${expected.partner},${expected.s1}`, 'the stat bars must follow the picked players');
+    if (process.env.QA_SCREENSHOT) { await stats.scrollIntoViewIfNeeded(); await c.root.locator('.phone-frame').screenshot({path: process.env.QA_SCREENSHOT.replace('.png', '-stats.png')}); }
+    await click(stats, 'Partner');
+    check((await winners()).join() === `${expected.allUs},${expected.s1}`, 'tapping a picked player returns to the team');
+    await click(stats, 'Opponent S1');
     await c.root.getByRole('button', {name: 'Expand graph', exact: true}).click();
     const controls = c.root.locator('.pr-graph-controls');
     const players = controls.getByRole('group', {name: 'Players', exact: true});

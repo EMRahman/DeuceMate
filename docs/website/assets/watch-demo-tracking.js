@@ -146,6 +146,33 @@
     return out;
   }
 
+  /* DoublesPlayerPoints.receivers: partners keep their receiving sides for a
+     whole set; a set whose answers contradict each other stays unknown. */
+  function doublesReceivers(record) {
+    var out = {};
+    if (record.matchType !== "doubles") return out;
+    var noAd = !!window.DeuceMateScoring.freshState(record.format || "standard", "me").cfg.noAdScoring;
+    var mates = { me: "partner", partner: "me", opponentS1: "opponentS2", opponentS2: "opponentS1" };
+    var answers = {};
+    (record.stats || []).forEach(function (p) {
+      var player = p.doublesOutcomePlayer;
+      if (!belongsToReceiver(p.outcome, p.endingShot) || !attributionChoices(p, p.outcome).includes(player)) return;
+      var team = player.indexOf("opponent") === 0 ? "opponent" : "me";
+      if (team === p.server) return;
+      out[p.id] = player;
+      var side = courtSide(p, noAd), key = (p.setIndex || 0) + team;
+      if (side) (answers[key] || (answers[key] = new Set())).add(side === "deuce" ? player : mates[player]);
+    });
+    (record.stats || []).forEach(function (p) {
+      if (out[p.id]) return;
+      var set = answers[(p.setIndex || 0) + (p.server === "me" ? "opponent" : "me")], side = courtSide(p, noAd);
+      if (!set || set.size !== 1 || !side) return;
+      var deuce = set.values().next().value;
+      out[p.id] = side === "deuce" ? deuce : mates[deuce];
+    });
+    return out;
+  }
+
   function doublesOutcomeBreakdown(points) {
     var counts = {}, unassigned = 0;
     points.forEach(function (point) {
@@ -337,7 +364,7 @@
       sideLabel: sideLabel,
       possessiveSideLabel: possessiveSideLabel,
       statsSideLabel: statsSideLabel,
-      doublesOutcomeBreakdown: doublesOutcomeBreakdown, doublesPointServers: doublesPointServers,
+      doublesOutcomeBreakdown: doublesOutcomeBreakdown, doublesPointServers: doublesPointServers, doublesReceivers: doublesReceivers,
       USER_SELECTABLE_OUTCOMES: USER_SELECTABLE_OUTCOMES,
       ENDING_SHOT_LABELS: ENDING_SHOT_LABELS,
       ENDING_SHOT_ORDER: ENDING_SHOT_ORDER,
