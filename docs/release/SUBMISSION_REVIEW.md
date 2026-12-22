@@ -16,6 +16,11 @@ per-player bars in match stats and a player filter on the points graph (#267).
 No persisted data, sync or permission changes. The App Store screenshots all
 show singles matches, which look the same, so they carry over from 1.5.1.
 
+Build 21 was archived from `7f41a2d` and uploaded with `xcodebuild -exportArchive`
+on 22 December 2026. It is in the internal TestFlight group. The 1.5.2 version
+page has What's New, App Review notes and build 21, with automatic release after
+approval. It has not been submitted for review.
+
 - [ ] Install 1.5.2 (21) through TestFlight as an upgrade over 1.5.1.
 - [ ] Watch: score a tracked doubles set; the receiver is asked once per
   receiving team, then filled in; undo and choose again works.
@@ -24,7 +29,8 @@ show singles matches, which look the same, so they carry over from 1.5.1.
 - [ ] Finalise What's New and the App Review notes
   ([1.5.2](APP_STORE_METADATA.md#version-152---clearer-doubles-stats)),
   then submit for review.
-- [ ] Tag the uploaded commit `v1.5.2`.
+- [x] Tag the uploaded commit `v1.5.2`: an annotated tag on `7f41a2d`, pushed on
+  22 December 2026.
 
 ## Released — 1.5.1 (build 20), 22 December 2026
 
