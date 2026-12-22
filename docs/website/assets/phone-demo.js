@@ -998,7 +998,8 @@
       var entry = button("", function () { navigate("manual"); }); entry.append(icon("edit"));
       entry.setAttribute("aria-label", "Manual match entry");
       var matchTools = h("div", { class: "phone-nav-tools" });
-      var cloudBtn = button("", function () { openCloudPopover(cloudBtn); }, "phone-cloud-button" + (cloudState === "unavailable" ? " warn" : ""));
+      var cloudTone = cloudState === "unavailable" ? " warn" : cloudState === "pending" ? " muted" : "";
+      var cloudBtn = button("", function () { openCloudPopover(cloudBtn); }, "phone-cloud-button" + cloudTone);
       cloudBtn.dataset.testid = "icloud-status-button";
       cloudBtn.setAttribute("aria-label", cloudStatusText());
       cloudBtn.append(icon(cloudState === "uploaded" ? "cloudCheck" : cloudState === "pending" ? "cloudSync" : "cloudWarning"));

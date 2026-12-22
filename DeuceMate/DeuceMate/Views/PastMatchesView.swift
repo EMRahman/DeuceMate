@@ -1235,8 +1235,12 @@ struct PastMatchesView: View {
                 showICloudStatusPopover = true
             }
         } label: {
-            Image(systemName: status.systemImage)
-                .foregroundStyle(iCloudTint(status))
+            if let tint = iCloudTint(status) {
+                Image(systemName: status.systemImage)
+                    .foregroundStyle(tint)
+            } else {
+                Image(systemName: status.systemImage)
+            }
         }
         .accessibilityLabel(status.text)
         .accessibilityIdentifier("icloud-status-button")
@@ -1305,11 +1309,12 @@ struct PastMatchesView: View {
         }
     }
 
-    private func iCloudTint(_ status: ICloudBackupCopy) -> Color {
+    private func iCloudTint(_ status: ICloudBackupCopy) -> Color? {
         switch status {
+        case .backedUp: return nil
         case .unavailable, .pausedDamagedArchive: return .orange
         case .pendingRestore: return .blue
-        default: return .secondary
+        case .notBackedUp, .pendingUpload, .restoring: return .secondary
         }
     }
 
