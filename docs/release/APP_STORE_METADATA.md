@@ -208,6 +208,30 @@ the playing-style notes and Game Plan bullets under KNOW WHO YOU PLAYED.
 
 ## What's New (4000 characters max)
 
+### Version 1.5.2 - Clearer doubles stats
+
+Prepared on 22 December 2026 for 1.5.2 (21), with the same test devices as
+1.5.1: iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS (watchOS 26.6.1).
+
+```
+Better doubles: see each player's numbers, and answer fewer questions on court.
+
+IMPROVED: DOUBLES STATS ON IPHONE
+• Outcome, serve and return stats now show three bars: Us against Opponent, you against one opponent, and your partner against the other.
+• Filter the points graph by player: you, your partner, S1 or S2.
+
+IMPROVED: DOUBLES SCORING ON APPLE WATCH
+• Fewer questions: for return winners, missed returns and errors forced by the serve, the Watch asks who was receiving once per team in each set, then fills it in.
+• Your side now reads Us.
+
+No account, subscription, ads, or tracking — just your tennis, on your devices.
+```
+
+> **Scope.** The shipping targets are configured as version **1.5.2 (21)**. The
+> comparison baseline is the released `v1.5.1` tag. Only doubles changed (#266,
+> #267), so this is a patch release. Singles screens look the same, so the
+> screenshots carry over from 1.5.1.
+
 ### Version 1.5.1 - A more compact Matches screen
 
 **Released** on 22 December 2026 with 1.5.1 (20). Prepared the same day, with the
@@ -722,6 +746,38 @@ demo video that has been taken down and names TestFlight `1.0.0 (3)`.
 App Review Information persists across versions in App Store Connect, so the
 previous submission's text is probably still sitting in the field — check it
 rather than assuming the field is empty.
+
+### 1.5.2 (draft)
+
+For 1.5.2 (21), in place of the 1.5.1 text App Store Connect carries over.
+
+```
+This is an update to a previously approved app. No new
+permissions, no accounts, no in-app purchases, no ads, no tracking.
+
+WHAT CHANGED IN 1.5.2
+- Doubles only. iPhone: match stats show a bar for each player under the team
+  bar, and the points graph can be filtered by player. Watch: the app no
+  longer asks again who received a point once it knows that for the set.
+  Doubles screens label your side "Us". No change to stored data, sync or
+  permissions.
+
+REVIEWING WITHOUT AN APPLE WATCH
+The iPhone app is fully usable on its own. On an iPhone with no Watch paired,
+the Matches screen offers "Enter a match manually" (pencil icon, top left).
+That creates a match you can open, review and export, exercising the archive,
+statistics and export flows without any Watch involvement. The per-player
+doubles bars need point-by-point data, which is recorded by scoring on the
+Watch.
+
+PERMISSIONS
+HealthKit (Watch at first launch; iPhone for per-point heart rate) and location
+(Watch "Check Changeover" compass) are all optional. The app remains fully
+usable with every prompt denied. No ATT, camera, mic, photos, contacts,
+calendar, notifications or Bluetooth.
+
+Devices tested: iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS (watchOS 26.6.1).
+```
 
 ### 1.5.1 (released)
 
