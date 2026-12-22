@@ -20,6 +20,13 @@ Watch app has no changes beyond the version number.
 Test devices are the same as 1.5.0: iPhone 16 (iOS 27.2.1) and Apple Watch
 Series 7 GPS (watchOS 26.6.1).
 
+Build 20 was archived from `28b4c28` and uploaded with `xcodebuild -exportArchive`
+on 22 December 2026; App Store Connect kept the build number at 20. It is in the
+internal TestFlight group. The 1.5.1 version page has the draft What's New and
+App Review notes, build 20 and the two replaced screenshots (slots 1 and 7);
+Promotional Text, Description and Keywords carried over from 1.5.0. Not yet
+submitted for review.
+
 - [ ] Install 1.5.1 (20) through TestFlight as an upgrade over 1.5.0 and check
   the Matches screen: the top card opens Trends and Opponents; the iCloud icon
   shows Backed up and its popover lists the Watch limits and Archive
