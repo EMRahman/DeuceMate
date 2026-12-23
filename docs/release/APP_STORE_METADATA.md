@@ -210,7 +210,7 @@ the playing-style notes and Game Plan bullets under KNOW WHO YOU PLAYED.
 
 ### Version 1.5.2 - Clearer doubles stats
 
-Prepared on 22 December 2026 for 1.5.2 (21), with the same test devices as
+**Released** on 23 December 2026 with 1.5.2 (21). Prepared the day before, with the same test devices as
 1.5.1: iPhone 16 (iOS 27.2.1) and Apple Watch Series 7 GPS (watchOS 26.6.1). Entered on the 1.5.2 version page in App
 Store Connect.
 
@@ -748,7 +748,7 @@ App Review Information persists across versions in App Store Connect, so the
 previous submission's text is probably still sitting in the field — check it
 rather than assuming the field is empty.
 
-### 1.5.2
+### 1.5.2 (released)
 
 Entered for 1.5.2 (21) on 22 December 2026, in place of the 1.5.1 text App Store
 Connect carried over.

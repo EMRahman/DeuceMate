@@ -5,7 +5,7 @@ Current pre-flight review of DeuceMate against the
 focused on upload blockers, likely rejection reasons, and the manual work needed
 in App Store Connect.
 
-## Release candidate — 1.5.2 (build 21)
+## Released — 1.5.2 (build 21), 23 December 2026
 
 `MARKETING_VERSION = 1.5.2` and `CURRENT_PROJECT_VERSION = 21` in both Debug and
 Release. The baseline is the released `v1.5.1` tag (build 20).
@@ -20,7 +20,9 @@ Build 21 was archived from `7f41a2d` and uploaded with `xcodebuild -exportArchiv
 on 22 December 2026. It is in the internal TestFlight group. The 1.5.2 version
 page has What's New, App Review notes and build 21, with automatic release after
 approval. The owner submitted 1.5.2 (21) for review on 22 December 2026; App
-Store Connect shows Waiting for Review.
+Store Connect showed Waiting for Review. App Review approved it and 1.5.2 (21)
+was released on the App Store on 23 December 2026. The TestFlight boxes below
+were not confirmed one by one, as with 1.5.1.
 
 - [ ] Install 1.5.2 (21) through TestFlight as an upgrade over 1.5.1.
 - [ ] Watch: score a tracked doubles set; the receiver is asked once per
@@ -32,6 +34,7 @@ Store Connect shows Waiting for Review.
   then submit for review. Submitted on 22 December 2026.
 - [x] Tag the uploaded commit `v1.5.2`: an annotated tag on `7f41a2d`, pushed on
   22 December 2026.
+- [x] Released on the App Store, 23 December 2026.
 
 ## Released — 1.5.1 (build 20), 22 December 2026
 
